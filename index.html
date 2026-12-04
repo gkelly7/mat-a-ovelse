@@ -38,8 +38,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .row .mk{flex:0 0 28px;font-size:22px;text-align:center;font-weight:700}
 .keys{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .keys button{min-width:44px;padding:4px 8px;font-family:Georgia,serif}
-.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
-.acts button{padding:6px 4px}
+.acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:10px 0}
+.acts button{padding:6px 2px;font-size:15px}
 .box{border:2px solid var(--ink);border-radius:6px;padding:10px 12px;margin:8px 0;font-family:Georgia,serif;font-size:17px}
 .box:empty{display:none}
 .box p{margin:6px 0}
@@ -55,7 +55,21 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
   background-image:linear-gradient(var(--ink) 1px,transparent 1px);background-size:100% 40px;background-position:0 39px}
 .padw::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:.88;pointer-events:none}
 canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user-select:none;user-select:none}
-canvas.pan{touch-action:pan-y}
+#fs{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:0 12px 40px}
+#fs[hidden],#place[hidden]{display:none}
+.fsbar{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;padding:10px 0;border-bottom:2px solid var(--ink)}
+.fsbar input{flex:1;font:17px system-ui,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:6px;padding:8px;min-height:44px}
+#fsl details{border-bottom:1px solid var(--ink)}
+#fsl summary{min-height:48px;display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;padding:4px 0}
+#fsl summary .pg{margin-left:auto;font-weight:400;font-size:14px}
+.fi{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 10px;border-width:1.5px}
+.fi[hidden]{display:none}
+.fi .fn{display:block;font-size:14px;margin-bottom:4px}
+.fi .fx{display:block;overflow-x:auto;padding:6px 0 2px}
+#place{display:flex;align-items:center;gap:8px;margin-top:8px;border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-weight:700}
+#place span{flex:1}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.lnk{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border:2px solid var(--ink);border-radius:6px;color:var(--ink);text-decoration:none;font:600 15px system-ui,sans-serif}
 #topics{border:2px solid var(--ink);border-radius:6px;padding:10px;margin:10px 0}
 #topics[hidden]{display:none}
 #topics label{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
@@ -68,6 +82,7 @@ canvas.pan{touch-action:pan-y}
 <header>
   <h1>Mat A · 5 minutter</h1>
   <span class="count" id="count"></span>
+  <button id="btnFs">Formler</button>
   <button id="btnTopics" aria-expanded="false">Emner</button>
 </header>
 
@@ -84,6 +99,7 @@ canvas.pan{touch-action:pan-y}
 <div class="acts">
   <button class="pri" id="bCheck">Tjek</button>
   <button id="bHint">Hjælp</button>
+  <button id="bWhy">Hvorfor</button>
   <button id="bSol">Løsning</button>
   <button id="bNew">Ny</button>
 </div>
@@ -98,9 +114,13 @@ canvas.pan{touch-action:pan-y}
   <span class="sp"></span>
   <label><input type="checkbox" id="penOnly"> Kun stylus</label>
 </div>
+<div id="place" hidden><span>Tryk på kladden, hvor <em id="placeName"></em> skal stå</span><button id="placeX">Annullér</button></div>
 <div class="padw"><canvas id="pad"></canvas></div>
 <div class="tools"><button id="tMore">Mere plads ↓</button><span class="small">Kladden ryddes når du tager en ny opgave.</span></div>
 </div>
+
+<div id="fs" hidden><div class="fsbar"><input id="fsq" type="search" placeholder="Søg, fx kæderegel" autocomplete="off"><button id="fsx" class="pri">Luk</button></div>
+<p class="small">Mine egne formuleringer, opdelt som stx A-formelsamlingen. Sidetallene henviser til den. Tryk på en formel for at sætte den ind på kladden.</p><div id="fsl"></div></div>
 
 <script>
 {
@@ -445,7 +465,7 @@ add('7','Vektorer i rummet',()=>{
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('mata-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mata-'+k,JSON.stringify(v))}catch(e){}}};
 let chosen=store.get('mods',['1','2','3','4']),solved=store.get('solved',0),tried=store.get('tried',0);
-let cur=null,lastName='',hintN=0,inputs=[],lastInput=null,counted=false;
+let cur=null,curName='',lastName='',hintN=0,inputs=[],lastInput=null,counted=false;
 
 function renderTopics(){
   $('tlist').innerHTML=MODS.map(([k,n])=>`<label><input type="checkbox" value="${k}" ${chosen.includes(k)?'checked':''}> ${n}</label>`).join('');
@@ -458,7 +478,7 @@ function showCount(){$('count').textContent=`${solved} løst`}
 
 function newProblem(){
   const pool=G.filter(g=>chosen.includes(g.mod));
-  let g;do g=pick(pool);while(pool.length>1&&g.name===lastName);lastName=g.name;
+  let g;do g=pick(pool);while(pool.length>1&&g.name===lastName);lastName=g.name;curName=g.name;
   let p;for(let i=0;i<20;i++){try{p=g.fn();if(p.ans.every(a=>a.kind!=='num'||isFinite(a.v)))break}catch(e){}}
   cur=p;hintN=0;counted=false;
   const mod=MODS.find(m=>m[0]===g.mod)[1].replace(/ \(.*/,'');
@@ -505,33 +525,286 @@ $('bSol').onclick=()=>{if(!cur)return;$('help').innerHTML='<h3>Løsning</h3>'+cu
 $('bNew').onclick=newProblem;
 
 /* ---------- kladdefelt ---------- */
-const cv=$('pad'),ctx=cv.getContext('2d');let strokes=[],curS=null,mode='pen',padH=Math.max(480,Math.round(window.innerHeight*0.75)),penOnly=store.get('penOnly',false);
+const cv=$('pad'),ctx=cv.getContext('2d');let items=[],curS=null,mode='pen',padH=Math.max(480,Math.round(window.innerHeight*0.75)),penOnly=store.get('penOnly',false),pending=null,scrollT=null;
 function inkColor(){return getComputedStyle(document.body).color}
 function size(){const dpr=window.devicePixelRatio||1,w=cv.parentElement.clientWidth;cv.style.height=padH+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(padH*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);redraw()}
-function drawStroke(s){ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=inkColor();ctx.beginPath();const p=s[0];ctx.moveTo(p[0],p[1]);if(s.length===1)ctx.lineTo(p[0]+0.1,p[1]);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()}
-function redraw(){ctx.clearRect(0,0,cv.width,cv.height);strokes.forEach(drawStroke)}
-function clearPad(){strokes=[];redraw()}
+function drawItem(s){
+  if(s.img){if(s.img.complete&&s.img.naturalWidth)ctx.drawImage(s.img,s.x,s.y,s.w,s.h);return}
+  ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=inkColor();ctx.beginPath();const p=s[0];ctx.moveTo(p[0],p[1]);if(s.length===1)ctx.lineTo(p[0]+0.1,p[1]);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()}
+function redraw(){ctx.clearRect(0,0,cv.width,cv.height);items.forEach(drawItem)}
+function clearPad(){items=[];pending=null;$('place').hidden=true;redraw()}
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-function eraseAt(p){const n=strokes.length;strokes=strokes.filter(s=>!s.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<14));if(strokes.length!==n)redraw()}
-cv.addEventListener('pointerdown',e=>{if(penOnly&&e.pointerType==='touch')return;e.preventDefault();cv.setPointerCapture(e.pointerId);const p=pos(e);
+const hit=(s,p)=>s.img?(p[0]>=s.x&&p[0]<=s.x+s.w&&p[1]>=s.y&&p[1]<=s.y+s.h):s.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<14);
+function eraseAt(p){const n=items.length;items=items.filter(s=>!hit(s,p));if(items.length!==n)redraw()}
+/* touch-action er altid "none": appen styrer selv om en berøring tegner eller scroller */
+cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(e);
+  if(pending){const x=pending;pending=null;$('place').hidden=true;stamp(x,p);return}
+  if(penOnly&&e.pointerType==='touch'){if(!curS)scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}
+  scrollT=null;cv.setPointerCapture(e.pointerId);
   const erasing=mode==='erase'||e.button===5||(e.buttons&32);
-  if(erasing){curS='erase';eraseAt(p)}else{curS=[p];strokes.push(curS);drawStroke(curS)}});
-cv.addEventListener('pointermove',e=>{if(!curS)return;e.preventDefault();
+  if(erasing){curS='erase';eraseAt(p)}else{curS=[p];items.push(curS);drawItem(curS)}});
+cv.addEventListener('pointermove',e=>{
+  if(scrollT&&e.pointerId===scrollT.id){e.preventDefault();window.scrollTo(0,scrollT.s-(e.clientY-scrollT.y));return}
+  if(!curS||(penOnly&&e.pointerType==='touch'))return;e.preventDefault();
   const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
   for(const ev of (evs.length?evs:[e])){const p=pos(ev);if(curS==='erase')eraseAt(p);else{const l=curS[curS.length-1];curS.push(p);ctx.beginPath();ctx.lineWidth=2.4;ctx.lineCap='round';ctx.strokeStyle=inkColor();ctx.moveTo(l[0],l[1]);ctx.lineTo(p[0],p[1]);ctx.stroke()}}});
-const end=()=>{curS=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+const end=e=>{if(scrollT&&e.pointerId===scrollT.id){scrollT=null;return}if(penOnly&&e.pointerType==='touch')return;curS=null};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
 const setMode=m=>{mode=m;$('tPen').classList.toggle('on',m==='pen');$('tErase').classList.toggle('on',m==='erase')};
 $('tPen').onclick=()=>setMode('pen');$('tErase').onclick=()=>setMode('erase');
-$('tUndo').onclick=()=>{strokes.pop();redraw()};
+$('tUndo').onclick=()=>{items.pop();redraw()};
 $('tClear').onclick=clearPad;
 $('tMore').onclick=()=>{padH+=400;size()};
-$('penOnly').checked=penOnly;cv.classList.toggle('pan',penOnly);
-$('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly);cv.classList.toggle('pan',penOnly)};
+$('penOnly').checked=penOnly;
+$('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly)};
 let lastW=0;const ro=new ResizeObserver(()=>{const w=cv.parentElement.clientWidth;if(w!==lastW){lastW=w;size()}});ro.observe(cv.parentElement);
 new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
-showCount();newProblem();size();
-window.__test={G,compile,judge};
+/* ---------- hvorfor ---------- */
+const WHY={
+'Lineære funktioner':'En lineær funktion vokser med det samme tal, <i>a</i>, hver gang <i>x</i> bliver 1 større. Derfor er hældningen "ændring i <i>y</i> delt med ændring i <i>x</i>", og det giver det samme mellem alle to punkter på linjen. <i>b</i> er <i>y</i>-værdien, når <i>x</i> = 0. Når du kender <i>a</i>, kan du gå baglæns fra et kendt punkt til <i>x</i> = 0.',
+'Eksponentiel vækst':'Eksponentiel vækst betyder, at <i>y</i> bliver ganget med det samme tal, <i>a</i>, hver gang <i>x</i> bliver 1 større. Går <i>x</i> fra <i>x</i>₁ til <i>x</i>₂, bliver <i>y</i> ganget med <i>a</i> opløftet i (<i>x</i>₂ − <i>x</i>₁). Derfor tager man roden for at finde <i>a</i>. Fordoblingstiden er det stykke, <i>x</i> skal vokse, før faktoren bliver 2, altså <i>a<sup>T</sup></i> = 2. Logaritmen henter <i>T</i> ned fra eksponenten: <i>T</i> = ln 2 / ln <i>a</i>.',
+'Potensfunktioner':'For en potensfunktion gælder: Når <i>x</i> bliver ganget med et tal, bliver <i>y</i> ganget med det samme tal opløftet i <i>a</i>. En procentvis ændring i <i>x</i> giver derfor altid den samme procentvise ændring i <i>y</i>, uanset hvor man starter. Tager man ln på begge sider af <i>y</i>₂/<i>y</i>₁ = (<i>x</i>₂/<i>x</i>₁)<sup><i>a</i></sup>, kommer <i>a</i> ned fra eksponenten.',
+'Trigonometri i trekanter':'Sinus, cosinus og tangens er forholdet mellem to sider i en retvinklet trekant, og forholdet afhænger kun af vinklen. Cosinusrelationen er Pythagoras med en rettelse for, at vinklen ikke er 90°. Er vinklen 90°, er cos = 0, og så er det præcis Pythagoras. Sinusrelationen siger, at forholdet mellem en side og sinus til den modstående vinkel er det samme for alle tre par.',
+'Differentiation':'<i>f</i>′(<i>x</i>) er grafens hældning i punktet <i>x</i>, altså hvor hurtigt <i>f</i> ændrer sig. Regnereglerne (potensreglen, produkt-, kvotient- og kædereglen) er genveje, så man ikke skal regne grænseværdien (<i>f</i>(<i>x</i>+<i>h</i>) − <i>f</i>(<i>x</i>))/<i>h</i> ud hver gang. Kædereglen: Ændrer den indre funktion sig <i>k</i> gange så hurtigt som <i>x</i>, ændrer hele udtrykket sig også <i>k</i> gange hurtigere.',
+'Tangentligning':'Tangenten er den rette linje, der rører grafen i punktet og har samme hældning som grafen lige dér. Hældningen er derfor <i>f</i>′(<i>x</i>₀), og linjen skal gå gennem punktet (<i>x</i>₀, <i>f</i>(<i>x</i>₀)). Formlen <i>y</i> = <i>f</i>′(<i>x</i>₀)(<i>x</i> − <i>x</i>₀) + <i>f</i>(<i>x</i>₀) er bare en ret linje med den hældning gennem det punkt.',
+'Newtons metode':'Idéen er at erstatte grafen med dens tangent i <i>x</i>₀ og finde ud af, hvor tangenten skærer <i>x</i>-aksen. Det punkt ligger tættere på nulpunktet, så man gentager det derfra. Formlen <i>x</i>₁ = <i>x</i>₀ − <i>f</i>(<i>x</i>₀)/<i>f</i>′(<i>x</i>₀) er netop det sted, hvor tangenten skærer <i>x</i>-aksen.',
+'Monotoni og ekstrema':'Hvor <i>f</i>′ er positiv, stiger grafen, og hvor <i>f</i>′ er negativ, falder den. I et lokalt maksimum går grafen fra at stige til at falde. Der skifter <i>f</i>′ fra + til −, og lige i punktet er <i>f</i>′ = 0. Derfor løser man <i>f</i>′(<i>x</i>) = 0 og ser på fortegnet på begge sider af løsningerne.',
+'Stamfunktioner':'En stamfunktion <i>F</i> er en funktion, der giver <i>f</i>, når man differentierer den. Man går altså baglæns. Derfor kan du altid tjekke dit svar ved at differentiere det. Der findes uendeligt mange stamfunktioner, fordi en konstant forsvinder, når man differentierer. Det er derfor, der står "+ <i>k</i>".',
+'Bestemt integral':'Det bestemte integral måler arealet mellem grafen og <i>x</i>-aksen fra <i>a</i> til <i>b</i>, regnet med fortegn: under aksen tæller negativt. Arealet vokser med <i>f</i>(<i>x</i>) for hver enhed, man går til højre. Arealfunktionens afledte er derfor <i>f</i>, og så er den en stamfunktion. Det er grunden til, at integralet er <i>F</i>(<i>b</i>) − <i>F</i>(<i>a</i>).',
+'Areal':'Tænk på området som mange tynde lodrette strimler. Mellem to grafer er en strimmel <i>f</i>(<i>x</i>) − <i>g</i>(<i>x</i>) høj (den øverste minus den nederste), og arealet er summen af alle strimlerne. Det er præcis det, integralet regner ud. Grænserne er de steder, hvor graferne skærer hinanden.',
+'Omdrejningslegemer':'Når grafen drejes om <i>x</i>-aksen, bliver hver tynd lodret strimmel til en tynd skive med radius <i>f</i>(<i>x</i>). En skive har rumfanget π·<i>r</i>²·tykkelse = π·<i>f</i>(<i>x</i>)²·d<i>x</i>. Integralet lægger alle skiverne sammen.',
+'Differentialligninger':'En differentialligning beskriver, hvordan en størrelse ændrer sig (<i>y</i>′), ud fra hvor stor den er (<i>y</i>) og eventuelt <i>x</i>. Løsningen er en funktion, ikke et tal. <i>y</i>′ = <i>k·y</i> betyder, at væksten er proportional med størrelsen, og det er netop eksponentiel vækst. Ved <i>y</i>′ = <i>b</i> − <i>a·y</i> holder ændringen op, når <i>y</i> = <i>b</i>/<i>a</i>, så løsningen nærmer sig <i>b</i>/<i>a</i>. Begyndelsesbetingelsen udvælger én bestemt kurve blandt alle løsningerne.',
+'Eulers metode':'Eulers metode går frem i små skridt. I hvert punkt regner man hældningen <i>y</i>′ ud med differentialligningen, og så går man et skridt <i>h</i> frem langs tangenten. Jo mindre <i>h</i> er, jo tættere kommer man på den rigtige løsning. Men fejlen hober sig op, jo flere skridt man tager.',
+'Cirklens ligning':'Cirklens ligning er Pythagoras: Et punkt (<i>x</i>, <i>y</i>) ligger på cirklen, når afstanden til centrum (<i>a</i>, <i>b</i>) er <i>r</i>. Det giver (<i>x</i> − <i>a</i>)² + (<i>y</i> − <i>b</i>)² = <i>r</i>². Er ligningen ganget ud, skal den samles igen med kvadratkomplettering.',
+'Afstand og linjer':'Afstanden mellem to punkter er Pythagoras på forskellen i <i>x</i> og forskellen i <i>y</i>. Afstanden fra et punkt til en linje måles vinkelret på linjen. Formlen kommer af, at man projicerer ind på linjens normalvektor (<i>a</i>, <i>b</i>).',
+'Vektorer i planen':'Skalarproduktet <b>a</b>·<b>b</b> = |<b>a</b>|·|<b>b</b>|·cos <i>v</i> måler, hvor meget to vektorer peger i samme retning. Er det 0, står de vinkelret på hinanden. Determinanten måler arealet af det parallelogram, vektorerne udspænder (med fortegn). Projektionen er den "skygge", <b>a</b> kaster ned på <b>b</b>\'s retning.',
+'Parameterfremstilling':'En parameterfremstilling beskriver linjen som "start i et punkt, og gå <i>t</i> gange retningsvektoren". Hver værdi af <i>t</i> giver ét punkt på linjen. Skæringen med <i>x</i>-aksen finder man ved at kræve <i>y</i> = 0, løse for <i>t</i> og sætte <i>t</i> ind i udtrykket for <i>x</i>.',
+'Binomialfordeling':'Binomialfordelingen tæller antallet af succeser i <i>n</i> uafhængige forsøg, der alle har sandsynligheden <i>p</i>. <i>p<sup>r</sup></i>·(1 − <i>p</i>)<sup><i>n</i>−<i>r</i></sup> er sandsynligheden for én bestemt rækkefølge af succeser og fiaskoer. K(<i>n</i>, <i>r</i>) tæller, hvor mange rækkefølger der giver præcis <i>r</i> succeser.',
+'Normalfordeling':'Normalfordelingen er klokkekurven, og sandsynlighed er areal under kurven. Når man standardiserer med <i>z</i> = (<i>x</i> − μ)/σ, måler man afstanden fra midten i antal spredninger. Så kan alle normalfordelinger sammenlignes med den samme standardkurve.',
+'Vektorer i rummet':'Det er det samme som i planen, bare med tre koordinater. Krydsproduktet <b>a</b> × <b>b</b> er en vektor, der står vinkelret på både <b>a</b> og <b>b</b>, og dens længde er arealet af parallelogrammet. Derfor bruger man det til at finde normalvektorer og arealer. Afstanden fra et punkt til en plan følger samme idé som afstanden fra et punkt til en linje i planen.'};
+$('bWhy').onclick=()=>{if(!cur)return;
+  const qt=$('q').innerText.replace(/\s+/g,' ').trim();
+  const mine=cur.ans.map((a,i)=>inputs[i].value.trim()?`${a.label} ${inputs[i].value.trim()}`:'').filter(Boolean).join(', ');
+  const prompt=`Jeg øver matematik A (hf). Forklar mig trin for trin, hvordan man løser denne opgave, og hvorfor metoden virker:\n\n${qt}`+(mine?`\n\nMit svar var: ${mine}. Hvis det er forkert, så forklar hvor jeg nok har lavet fejlen.`:'');
+  const g=`${curName} matematik forklaring`;
+  $('help').innerHTML='<h3>Hvorfor?</h3>'+P(WHY[curName]||'')+
+   `<div class="links"><a class="lnk" target="_blank" rel="noopener" href="https://claude.ai/new?q=${encodeURIComponent(prompt)}">Spørg Claude om opgaven ↗</a><a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(g)}">Søg på Google ↗</a></div>`};
+
+/* ---------- formelsamling (egne formuleringer, opdelt som stx A-formelsamlingen; sidetal henviser til den) ---------- */
+const FS=[
+['Procent- og rentesregning',8,[
+ ['Fremskrivning','K = K_0·(1 + r)^n'],
+ ['Rentefod','r = (@f{K}{K_0})^{1/n} − 1'],
+ ['Antal terminer','n = @f{ln(K / K_0)}{ln(1 + r)}']]],
+['Geometri og trekanter',9,[
+ ['Ensvinklede trekanter, skalafaktor','a_1 = k·a,  b_1 = k·b,  c_1 = k·c'],
+ ['Enhedscirklen','cos^2(v) + sin^2(v) = 1'],
+ ['Tangens','tan(v) = @f{sin(v)}{cos(v)}'],
+ ['Pythagoras (∠C = 90°)','a^2 + b^2 = c^2'],
+ ['Retvinklet: sinus','sin(A) = @f{modstående katete}{hypotenuse} = @f{a}{c}'],
+ ['Retvinklet: cosinus','cos(A) = @f{hosliggende katete}{hypotenuse} = @f{b}{c}'],
+ ['Retvinklet: tangens','tan(A) = @f{modstående}{hosliggende} = @f{a}{b}'],
+ ['Cosinusrelation','c^2 = a^2 + b^2 − 2ab·cos(C)'],
+ ['Cosinusrelation, vinkel','cos(C) = @f{a^2 + b^2 − c^2}{2ab}'],
+ ['Sinusrelation','@f{a}{sin(A)} = @f{b}{sin(B)} = @f{c}{sin(C)}'],
+ ['Areal af trekant (to sider og mellemliggende vinkel)','T = @f{1}{2}·a·b·sin(C)'],
+ ['Areal, højde og grundlinje','T = @f{1}{2}·h·g'],
+ ['Vinkelsum','A + B + C = 180°']]],
+['Lineære funktioner',16,[
+ ['Forskrift','f(x) = ax + b'],
+ ['Hældning ud fra to punkter','a = @f{y_2 − y_1}{x_2 − x_1}'],
+ ['Skæring med y-aksen','b = y_1 − a·x_1']]],
+['Eksponentielle funktioner',18,[
+ ['Forskrift','f(x) = b·a^x'],
+ ['Fremskrivningsfaktor','a = 1 + r'],
+ ['a ud fra to punkter','a = (@f{y_2}{y_1})^{1/(x_2 − x_1)}'],
+ ['b ud fra et punkt','b = @f{y_1}{a^{x_1}}'],
+ ['Skrevet med e','f(x) = b·e^{kx},  k = ln(a)'],
+ ['Fordoblingstid','T_2 = @f{ln(2)}{ln(a)}'],
+ ['Halveringstid','T_{½} = @f{ln(½)}{ln(a)}']]],
+['Potensfunktioner',21,[
+ ['Forskrift','f(x) = b·x^a'],
+ ['a ud fra to punkter','a = @f{ln(y_2 / y_1)}{ln(x_2 / x_1)}'],
+ ['b ud fra et punkt','b = @f{y_1}{x_1^a}'],
+ ['Procentvis vækst','1 + r_y = (1 + r_x)^a']]],
+['Andengradspolynomier',22,[
+ ['Forskrift','f(x) = ax^2 + bx + c'],
+ ['Diskriminant','d = b^2 − 4ac'],
+ ['Rødder (d ≥ 0)','x = @f{−b ± @r{d}}{2a}'],
+ ['Toppunkt','T(@f{−b}{2a} ; @f{−d}{4a})'],
+ ['Faktorisering','ax^2 + bx + c = a(x − x_1)(x − x_2)']]],
+['Proportionalitet',24,[
+ ['Ligefrem proportional','y = k·x'],
+ ['Omvendt proportional','y = @f{k}{x}']]],
+['Logaritmer',25,[
+ ['Produkt','ln(a·b) = ln(a) + ln(b)'],
+ ['Kvotient','ln(@f{a}{b}) = ln(a) − ln(b)'],
+ ['Potens','ln(a^x) = x·ln(a)'],
+ ['Omvendte funktioner','e^{ln(x)} = x,  ln(e^x) = x'],
+ ['Titalslogaritme','log(x) = @f{ln(x)}{ln(10)},  10^{log(x)} = x']]],
+['Trigonometriske funktioner',26,[
+ ['Harmonisk svingning','f(x) = A·sin(bx + c) + d'],
+ ['Periode','T = @f{2π}{b}'],
+ ['Grader til radianer','v_{rad} = @f{π}{180°}·v_{grader}'],
+ ['Løsning af sin(x) = s','x = sin^{−1}(s) + p·2π  eller  x = π − sin^{−1}(s) + p·2π'],
+ ['Løsning af cos(x) = s','x = ±cos^{−1}(s) + p·2π']]],
+['Deskriptiv statistik',32,[
+ ['Middelværdi','x̄ = @f{x_1 + x_2 + … + x_n}{n}'],
+ ['Spredning (stikprøve)','s = @r{@f{(x_1 − x̄)^2 + … + (x_n − x̄)^2}{n − 1}}']]],
+['Kombinatorik',35,[
+ ['Fakultet','n! = 1·2·3·…·n'],
+ ['Antal kombinationer','K(n,r) = @f{n!}{r!·(n − r)!}'],
+ ['Antal permutationer','P(n,r) = @f{n!}{(n − r)!}']]],
+['Sandsynlighedsregning',37,[
+ ['Symmetrisk sandsynlighedsfelt','P(A) = @f{antal gunstige}{antal mulige}'],
+ ['Middelværdi af stokastisk variabel','E(X) = x_1·p_1 + x_2·p_2 + … + x_n·p_n'],
+ ['Binomialfordeling','P(X = r) = K(n,r)·p^r·(1 − p)^{n − r}'],
+ ['Binomial: middelværdi','μ = n·p'],
+ ['Binomial: spredning','σ = @r{n·p·(1 − p)}']]],
+['Normalfordelingen',40,[
+ ['Tæthedsfunktion','f(x) = @f{1}{σ@r{2π}}·e^{−½((x − μ)/σ)^2}'],
+ ['Standardisering','z = @f{x − μ}{σ}'],
+ ['Fordelingsfunktion','P(X ≤ x) = Φ(@f{x − μ}{σ})'],
+ ['Sandsynlighed i interval','P(a ≤ X ≤ b) = P(X ≤ b) − P(X ≤ a)'],
+ ['Tommelfingerregler','μ ± σ: ca. 68 %,  μ ± 2σ: ca. 95 %']]],
+['Vektorer i planen',44,[
+ ['Vektor mellem to punkter','@v{AB} = (x_2 − x_1 ; y_2 − y_1)'],
+ ['Længde','|@v{a}| = @r{a_1^2 + a_2^2}'],
+ ['Skalarprodukt','@v{a}·@v{b} = a_1b_1 + a_2b_2'],
+ ['Vinkel mellem vektorer','cos(v) = @f{@v{a}·@v{b}}{|@v{a}|·|@v{b}|}'],
+ ['Ortogonale vektorer','@v{a} ⊥ @v{b}  ⇔  @v{a}·@v{b} = 0'],
+ ['Tværvektor','@v{â} = (−a_2 ; a_1)'],
+ ['Determinant','det(@v{a},@v{b}) = a_1b_2 − a_2b_1'],
+ ['Areal af parallelogram','A = |det(@v{a},@v{b})|'],
+ ['Projektion af b på a','@v{b}_a = @f{@v{a}·@v{b}}{|@v{a}|^2}·@v{a}'],
+ ['Projektionens længde','|@v{b}_a| = @f{|@v{a}·@v{b}|}{|@v{a}|}']]],
+['Linjer og afstande i planen',49,[
+ ['Linje med normalvektor (a ; b)','a(x − x_0) + b(y − y_0) = 0'],
+ ['Parameterfremstilling','(x ; y) = (x_0 ; y_0) + t·(r_1 ; r_2)'],
+ ['Afstand mellem to punkter','|AB| = @r{(x_2 − x_1)^2 + (y_2 − y_1)^2}'],
+ ['Midtpunkt','M(@f{x_1 + x_2}{2} ; @f{y_1 + y_2}{2})'],
+ ['Afstand fra punkt til linje','dist(P,l) = @f{|ax_1 + by_1 + c|}{@r{a^2 + b^2}}']]],
+['Cirkler',53,[
+ ['Cirklens ligning, centrum (a ; b)','(x − a)^2 + (y − b)^2 = r^2']]],
+['Vektorer i rummet',54,[
+ ['Længde','|@v{a}| = @r{a_1^2 + a_2^2 + a_3^2}'],
+ ['Skalarprodukt','@v{a}·@v{b} = a_1b_1 + a_2b_2 + a_3b_3'],
+ ['Krydsprodukt','@v{a} × @v{b} = (a_2b_3 − a_3b_2 ; a_3b_1 − a_1b_3 ; a_1b_2 − a_2b_1)'],
+ ['Areal af parallelogram','A = |@v{a} × @v{b}|'],
+ ['Areal af trekant','T = ½·|@v{a} × @v{b}|']]],
+['Linjer, planer og kugler i rummet',58,[
+ ['Linje','(x ; y ; z) = (x_0 ; y_0 ; z_0) + t·(r_1 ; r_2 ; r_3)'],
+ ['Plan med normalvektor (a ; b ; c)','a(x − x_0) + b(y − y_0) + c(z − z_0) = 0'],
+ ['Afstand fra punkt til plan','dist(P,α) = @f{|ax_1 + by_1 + cz_1 + d|}{@r{a^2 + b^2 + c^2}}'],
+ ['Kuglens ligning','(x − a)^2 + (y − b)^2 + (z − c)^2 = r^2']]],
+['Differentialregning',62,[
+ ['Differentialkvotient','f′(x_0) = lim_{h→0} @f{f(x_0 + h) − f(x_0)}{h}'],
+ ['Tangentligning','y = f′(x_0)·(x − x_0) + f(x_0)'],
+ ['Newtons metode','x_{n+1} = x_n − @f{f(x_n)}{f′(x_n)}'],
+ ['Monotoni','f′(x) > 0: voksende,  f′(x) < 0: aftagende'],
+ ['Lokalt ekstremum','f′(x_0) = 0 og fortegnsskift for f′']]],
+['Afledede funktioner',66,[
+ ['Konstant','(k)′ = 0'],
+ ['Potens','(x^a)′ = a·x^{a−1}'],
+ ['Kvadratrod','(@r{x})′ = @f{1}{2@r{x}}'],
+ ['1/x','(@f{1}{x})′ = −@f{1}{x^2}'],
+ ['e^x','(e^x)′ = e^x'],
+ ['e^(kx)','(e^{kx})′ = k·e^{kx}'],
+ ['a^x','(a^x)′ = a^x·ln(a)'],
+ ['ln(x)','(ln(x))′ = @f{1}{x}'],
+ ['sin(x)','(sin(x))′ = cos(x)'],
+ ['cos(x)','(cos(x))′ = −sin(x)'],
+ ['tan(x)','(tan(x))′ = 1 + tan^2(x) = @f{1}{cos^2(x)}']]],
+['Regneregler for differentiation',67,[
+ ['Konstant gange funktion','(k·f(x))′ = k·f′(x)'],
+ ['Sum og differens','(f(x) ± g(x))′ = f′(x) ± g′(x)'],
+ ['Produktreglen','(f(x)·g(x))′ = f′(x)·g(x) + f(x)·g′(x)'],
+ ['Kvotientreglen','(@f{f(x)}{g(x)})′ = @f{f′(x)·g(x) − f(x)·g′(x)}{(g(x))^2}'],
+ ['Kædereglen (sammensat funktion)','(f(g(x)))′ = f′(g(x))·g′(x)']]],
+['Stamfunktioner',68,[
+ ['Konstant','∫k dx = k·x'],
+ ['Potens','∫x^a dx = @f{1}{a + 1}·x^{a+1}'],
+ ['1/x','∫@f{1}{x} dx = ln(|x|)'],
+ ['Kvadratrod','∫@r{x} dx = @f{2}{3}·x@r{x}'],
+ ['e^x','∫e^x dx = e^x'],
+ ['e^(kx)','∫e^{kx} dx = @f{1}{k}·e^{kx}'],
+ ['a^x','∫a^x dx = @f{a^x}{ln(a)}'],
+ ['ln(x)','∫ln(x) dx = x·ln(x) − x'],
+ ['cos(x)','∫cos(x) dx = sin(x)'],
+ ['sin(x)','∫sin(x) dx = −cos(x)']]],
+['Regneregler for integration',69,[
+ ['Ubestemt integral','∫f(x) dx = F(x) + k'],
+ ['Bestemt integral','@i{a}{b} f(x) dx = [F(x)]_a^b = F(b) − F(a)'],
+ ['Sum og differens','∫(f(x) ± g(x)) dx = ∫f(x) dx ± ∫g(x) dx'],
+ ['Konstant gange funktion','∫k·f(x) dx = k·∫f(x) dx'],
+ ['Integration ved substitution','∫f(g(x))·g′(x) dx = ∫f(t) dt,  t = g(x)'],
+ ['Indskudsreglen','@i{a}{b} f(x) dx = @i{a}{c} f(x) dx + @i{c}{b} f(x) dx']]],
+['Areal og rumfang',70,[
+ ['Areal, f over x-aksen','A = @i{a}{b} f(x) dx'],
+ ['Areal, f under x-aksen','A = −@i{a}{b} f(x) dx'],
+ ['Areal mellem to grafer (f øverst)','A = @i{a}{b} (f(x) − g(x)) dx'],
+ ['Rumfang af omdrejningslegeme','V = π·@i{a}{b} f(x)^2 dx'],
+ ['Hult omdrejningslegeme','V = π·@i{a}{b} f(x)^2 dx − π·@i{a}{b} g(x)^2 dx']]],
+['Differentialligninger',72,[
+ ['y′ = h(x)','y = ∫h(x) dx'],
+ ['Eksponentiel vækst: y′ = k·y','y = c·e^{kx}'],
+ ['Forskudt eksponentiel vækst: y′ = b − a·y','y = @f{b}{a} + c·e^{−ax}'],
+ ['Logistisk vækst: y′ = a·y·(M − y)','y = @f{M}{1 + c·e^{−aMx}}'],
+ ['Logistisk vækst: y′ = y·(b − a·y)','y = @f{b/a}{1 + c·e^{−bx}}'],
+ ['Separabel: y′ = h(x)·g(y)','∫@f{1}{g(y)} dy = ∫h(x) dx'],
+ ['Eulers metode (står ikke i formelsamlingen)','y_{n+1} = y_n + h·f(x_n , y_n)']]]];
+
+const FXCSS='.fx{font-family:Georgia,"Noto Serif","Times New Roman",serif;font-size:19px;line-height:1.35;white-space:nowrap}'+
+ '.fx sup,.fx sub{font-size:.68em;line-height:0}'+
+ '.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 2px}'+
+ '.fr>span{font-size:.92em;line-height:1.2;padding:0 2px}.fr>span:first-child{border-bottom:1.5px solid currentColor}'+
+ '.rt{border-top:1.5px solid currentColor;padding:0 2px;margin-left:1px}'+
+ '.int{display:inline-flex;align-items:center}.int>b{font-weight:400;font-size:1.35em}.lim{display:inline-flex;flex-direction:column;font-size:.6em;line-height:1.25;margin-right:2px}'+
+ '.vec{display:inline-block;position:relative;padding-top:.15em}.vec::after{content:"→";position:absolute;left:0;right:0;top:-.55em;font-size:.65em;text-align:center}';
+{const st=document.createElement('style');st.textContent=FXCSS;document.head.appendChild(st)}
+function fx(s){let i=0;const esc=c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]||c);
+  const grp=()=>{if(s[i]!=='{')return esc(s[i++]||'');i++;const o=seq('}');i++;return o};
+  const seq=end=>{let o='';while(i<s.length&&s[i]!==end){const c=s[i];
+    if(c==='@'){const k=s[i+1];i+=2;
+      if(k==='f'){const a=grp(),b=grp();o+=`<span class="fr"><span>${a}</span><span>${b}</span></span>`}
+      else if(k==='r'){o+=`√<span class="rt">${grp()}</span>`}
+      else if(k==='i'){const a=grp(),b=grp();o+=`<span class="int"><b>∫</b><span class="lim"><span>${b}</span><span>${a}</span></span></span>`}
+      else if(k==='v'){o+=`<span class="vec">${grp()}</span>`}}
+    else if(c==='^'){i++;o+=`<sup>${grp()}</sup>`}
+    else if(c==='_'){i++;o+=`<sub>${grp()}</sub>`}
+    else if(c==='{'){o+=grp()}
+    else{o+=esc(c);i++}}
+   return o};
+  return seq()}
+const FLAT=[];FS.forEach(([t,pg,list],si)=>list.forEach(([n,f])=>FLAT.push({si,t,pg,n,f,h:fx(f)})));
+function renderFs(){
+  $('fsl').innerHTML=FS.map(([t,pg],si)=>`<details data-s="${si}"><summary>${t}<span class="pg">s. ${pg}</span></summary>${
+    FLAT.map((x,j)=>x.si===si?`<button class="fi" data-j="${j}"><span class="fn">${x.n}</span><span class="fx">${x.h}</span></button>`:'').join('')}</details>`).join('')}
+function filterFs(){const q=$('fsq').value.trim().toLowerCase();
+  $('fsl').querySelectorAll('details').forEach(d=>{let any=false;
+    d.querySelectorAll('.fi').forEach(b=>{const x=FLAT[b.dataset.j],m=!q||(x.n+' '+x.t+' '+x.f).toLowerCase().includes(q);b.hidden=!m;any=any||m});
+    d.hidden=!any;d.open=!!q&&any})}
+const openFs=()=>{$('fs').hidden=false;$('fsq').value='';filterFs();document.body.style.overflow='hidden'};
+const closeFs=()=>{$('fs').hidden=true;document.body.style.overflow=''};
+$('btnFs').onclick=openFs;$('fsx').onclick=closeFs;$('fsq').addEventListener('input',filterFs);
+$('fsl').addEventListener('click',e=>{const b=e.target.closest('.fi');if(!b)return;
+  pending=FLAT[b.dataset.j];closeFs();$('place').hidden=false;$('placeName').textContent=pending.n;
+  $('place').scrollIntoView({block:'start'})});
+$('placeX').onclick=()=>{pending=null;$('place').hidden=true};
+function stamp(x,p){
+  const d=document.createElement('div');d.className='fx';d.innerHTML=x.h;
+  d.style.cssText=`position:absolute;left:-9999px;top:0;display:inline-block;padding:6px 8px;color:${inkColor()}`;
+  document.body.appendChild(d);const r=d.getBoundingClientRect(),w=Math.ceil(r.width)+4,h=Math.ceil(r.height)+12;
+  d.style.cssText=`display:inline-block;padding:10px 8px 2px;color:${inkColor()}`;
+  const xml=new XMLSerializer().serializeToString(d);d.remove();
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><style>${FXCSS}</style><foreignObject x="0" y="0" width="${w}" height="${h}">${xml}</foreignObject></svg>`;
+  const img=new Image();const it={img,x:Math.max(0,Math.min(p[0],cv.clientWidth-w)),y:Math.max(0,p[1]-h/2),w,h};
+  img.onload=redraw;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  items.push(it);redraw()}
+
+renderFs();showCount();newProblem();size();
+window.__test={G,compile,judge,FLAT,stamp,WHY};
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
