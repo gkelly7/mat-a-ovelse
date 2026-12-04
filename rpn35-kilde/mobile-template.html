@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RPN 35</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+/*
+VOICE: a working instrument, quiet and exact.
+IDEA: the 35s itself: two-line LCD above a dense, labelled keyboard.
+PICTURE: the keypad is the page; the display carries the live result large.
+COLOUR and TYPE: pure black on white for e-ink (no greys, gradients or motion); mono display, bold sans keys.
+LAYOUT: display ~20% height, 20-column key grid (5 keys per row on top, 4 on the number block like the real calculator).
+*/
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
+body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,env(safe-area-inset-bottom));
+  font-family:"Roboto","Helvetica Neue",Arial,sans-serif;user-select:none;-webkit-user-select:none;
+  touch-action:manipulation;overflow:hidden}
+.lcd{flex:0 0 auto;border:3px solid var(--ink);border-radius:8px;padding:1vh 3vw 1.2vh;margin-bottom:1.6vh;
+  font-family:"Roboto Mono","Droid Sans Mono","DejaVu Sans Mono",monospace}
+.ann{display:flex;gap:4vw;height:2.6vh;font:bold min(3.4vw,2.2vh)/1 Arial,sans-serif;letter-spacing:.04em}
+.ann span{visibility:hidden}.ann span.on{visibility:visible}
+.ann .right{margin-left:auto}
+.line{font-size:min(9.2vw,6vh);line-height:1.12;white-space:pre;text-align:left;overflow:hidden;font-weight:500}
+.line.left{text-align:left}
+.exp{font-size:.78em}
+.pad{flex:1 1 auto;display:grid;grid-template-columns:repeat(20,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:.6vh 1.6vw;position:relative}
+.cell{display:flex;flex-direction:column;min-height:0}
+.alt{height:28%;display:flex;align-items:flex-end;justify-content:center;font-size:min(3.4vw,1.9vh);font-weight:bold;
+  white-space:nowrap;padding:0 2px 2px;border-radius:3px}
+.k{flex:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:6px;
+  background:var(--bg);color:var(--ink);font-family:inherit;font-weight:bold;font-size:min(4.6vw,2.7vh);line-height:1;padding:0;white-space:nowrap}
+.k.big{font-size:min(7vw,4vh)}
+.k.down,.shift .k.sh{background:var(--ink);color:var(--bg)}
+.shift .alt:not(:empty){background:var(--ink);color:var(--bg)}
+.s4{grid-column:span 4}.s5{grid-column:span 5}.s10{grid-column:span 10}
+.top .alt{height:26%}
+#letters{position:absolute;inset:0;background:var(--bg);display:none;grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);gap:.8vh 1.6vw}
+#letters.show{display:grid}
+#letters .k{font-size:min(6vw,3.4vh)}
+#letters .wide{grid-column:span 2}
+#help{display:none}
+</style>
+</head>
+<body>
+<div class="lcd">
+  <div class="ann"><span id="a-shift">SHIFT</span><span id="a-rad">RAD</span><span id="a-grad">GRAD</span><span class="right" id="a-pfx"></span></div>
+  <div class="line" id="l1"></div>
+  <div class="line" id="l2"></div>
+</div>
+<div class="pad" id="pad">
+  <div id="letters"></div>
+</div>
+<div id="help"></div>
+
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+{
+  // [label, key, shiftedLabel, shiftedKey, span, extraClass]
+  const T = 4, B = 5;
+  const KEYS_LAYOUT = [
+    ["SHIFT", "SHIFT", "", null, T, "sh"], ["MODE", "d", "", null, T], ["DISP", "f", "", null, T],
+    ["x!", "!", "", null, T], ["%", "%", "", null, T],
+    ["yˣ", "y", "ˣ√y", "Y", T], ["√x", "q", "x²", "Q", T], ["1/x", "i", "|x|", "|", T],
+    ["LOG", "g", "10ˣ", "G", T], ["LN", "l", "eˣ", "L", T],
+    ["SIN", "s", "ASIN", "S", T], ["COS", "c", "ACOS", "C", T], ["TAN", "t", "ATAN", "T", T],
+    ["π", "p", "", null, T], ["x⇄y", "x", "", null, T],
+    ["STO", ">", "", null, T], ["RCL", "<", "", null, T], ["R↓", "r", "R↑", "R", T],
+    ["LASTx", "a", "", null, T], ["←", "Backspace", "CLEAR", "Delete", T],
+    ["ENTER", "Enter", "", null, 10], ["+/−", "n", "", null, B], ["E", "e", "", null, B],
+    ["7", "7", "", null, B, "big"], ["8", "8", "", null, B, "big"], ["9", "9", "", null, B, "big"], ["÷", "/", "", null, B, "big"],
+    ["4", "4", "", null, B, "big"], ["5", "5", "", null, B, "big"], ["6", "6", "", null, B, "big"], ["×", "*", "", null, B, "big"],
+    ["1", "1", "", null, B, "big"], ["2", "2", "", null, B, "big"], ["3", "3", "", null, B, "big"], ["−", "-", "", null, B, "big"],
+    ["C", "Escape", "", null, B, "big"], ["0", "0", "", null, B, "big"], [".", ".", "", null, B, "big"], ["+", "+", "", null, B, "big"],
+  ];
+
+  const pad = document.getElementById("pad");
+  const letters = document.getElementById("letters");
+  let shift = false;
+
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+
+  function bindPress(btn, fn) {
+    btn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      btn.classList.add("down");
+      buzz();
+      fn();
+    });
+    const up = () => btn.classList.remove("down");
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointerleave", up);
+    btn.addEventListener("pointercancel", up);
+  }
+
+  KEYS_LAYOUT.forEach(([label, key, alt, altKey, span, cls], i) => {
+    const cell = document.createElement("div");
+    cell.className = "cell s" + span + (i < 20 ? " top" : "");
+    const a = document.createElement("div");
+    a.className = "alt";
+    a.textContent = alt;
+    const b = document.createElement("button");
+    b.className = "k" + (cls ? " " + cls : "");
+    b.textContent = label;
+    b.type = "button";
+    cell.append(a, b);
+    pad.insertBefore(cell, letters);
+    bindPress(b, () => {
+      if (key === "SHIFT") { shift = !shift; window.afterRender(); return; }
+      const k = shift && altKey ? altKey : key;
+      shift = false;
+      press(k);
+    });
+  });
+
+  // Letter pad shown while STO / RCL waits for a variable name
+  const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => [c, c]);
+  LETTERS.push(["+", "+"], ["−", "-"], ["×", "*"], ["÷", "/"], ["Cancel", "Escape", "wide"]);
+  LETTERS.forEach(([label, key, cls]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "k" + (cls ? " " + cls : "");
+    b.textContent = label;
+    letters.append(b);
+    bindPress(b, () => press(key));
+  });
+
+  window.afterRender = () => {
+    document.body.classList.toggle("shift", shift);
+    document.getElementById("a-shift").classList.toggle("on", shift);
+    const p = typeof prefix !== "undefined" ? prefix : null;
+    letters.classList.toggle("show", !!p && (p.type === "STO" || p.type === "RCL"));
+  };
+  window.afterRender();
+}
+</script>
+</body>
+</html>
