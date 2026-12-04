@@ -1,6 +1,7 @@
 {
   "name": "Mat A øvelse",
   "short_name": "Mat A",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -60,6 +60,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
   background-image:linear-gradient(var(--ink) 1px,transparent 1px);background-size:100% 40px;background-position:0 39px}
 .padw::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:.88;pointer-events:none}
 canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+#calcBtn{position:fixed;right:10px;bottom:max(10px,env(safe-area-inset-bottom));z-index:15;font-weight:700;border-width:3px}
+#calc{position:fixed;left:0;right:0;bottom:0;height:75vh;height:75dvh;z-index:16;background:var(--bg);border-top:3px solid var(--ink);display:flex;flex-direction:column}
+#calc[hidden]{display:none}
+.cbar{display:flex;gap:6px;padding:6px 8px;align-items:center}
+.cbar .sp{flex:1}
+#cfr{flex:1;border:0;width:100%;display:block;background:var(--bg)}
+body.calc-open #stick{position:static;border-bottom:0}
+body.calc-open #calcBtn{display:none}
+body.calc-open .wrap{padding-bottom:76vh;padding-bottom:76dvh}
+.wrap{padding-bottom:80px}
 #fs{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:0 12px 40px}
 #fs[hidden],#place[hidden]{display:none}
 .fsbar{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;padding:10px 0;border-bottom:2px solid var(--ink)}
@@ -127,6 +137,8 @@ canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user
 <div class="tools"><button id="tMore">Mere plads ↓</button><span class="small">Kladden ryddes når du tager en ny opgave.</span></div>
 </div>
 
+<button id="calcBtn" type="button">Lommeregner</button>
+<div id="calc" hidden><div class="cbar"><button id="cIns" class="pri" type="button">Indsæt x i svar</button><span class="sp"></span><button id="cClose" type="button">Luk</button></div><iframe id="cfr" title="RPN35 lommeregner"></iframe></div>
 <div id="fs" hidden><div class="fsbar"><input id="fsq" type="search" placeholder="Søg, fx kæderegel" autocomplete="off"><button id="fsx" class="pri">Luk</button></div>
 <p class="small">Mine egne formuleringer, opdelt som stx A-formelsamlingen. Sidetallene henviser til den. Tryk på en formel for at sætte den ind på kladden.</p><div id="fsl"></div></div>
 
@@ -811,6 +823,23 @@ function stamp(x,p){
   img.onload=redraw;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
   items.push(it);redraw()}
 
+/* ---------- lommeregner (RPN35 fra rpn/, deler stak med den selvstændige app) ---------- */
+const cfr=$('cfr');
+$('calcBtn').onclick=()=>{
+  if(!cfr.src)cfr.src='rpn/?embed';else{try{cfr.contentWindow.rpnReload()}catch(e){}}
+  $('calc').hidden=false;document.body.classList.add('calc-open');
+  /* vis den nederste del af det, der står på kladden, i den øverste fjerdedel af skærmen */
+  let maxY=0;for(const it of items)maxY=Math.max(maxY,it.img?it.y+it.h:Math.max(...it.map(q=>q[1])));
+  const top=cv.getBoundingClientRect().top+window.scrollY,area=window.innerHeight*0.25;
+  window.scrollTo(0,Math.max(0,maxY?top+maxY-area+16:top-8))};
+$('cClose').onclick=()=>{$('calc').hidden=true;document.body.classList.remove('calc-open')};
+function numTxt(v){let t=String(v);if(/e/i.test(t)){const d=Math.max(0,Math.min(20,11-Math.floor(Math.log10(Math.abs(v)))));t=v.toFixed(d).replace(/\.?0+$/,'')}return t.replace('.',',')}
+$('cIns').onclick=()=>{let v;try{v=cfr.contentWindow.rpnGetX()}catch(e){}
+  if(typeof v!=='number'||!isFinite(v)){$('cIns').textContent='Kunne ikke læse x';return}
+  const inp=lastInput||inputs[0];if(!inp)return;const t=numTxt(v);
+  const i=inp.selectionStart??inp.value.length,j=inp.selectionEnd??i;
+  inp.value=inp.value.slice(0,i)+t+inp.value.slice(j);
+  $('cIns').textContent=`Indsat ${t} ✓`;setTimeout(()=>$('cIns').textContent='Indsæt x i svar',1500)};
 new IntersectionObserver(([e])=>$('stick').classList.toggle('stuck',!e.isIntersecting)).observe($('sent'));
 renderFs();showCount();newProblem();size();
 window.__test={G,compile,judge,FLAT,stamp,WHY};
