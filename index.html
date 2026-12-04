@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mat A øvelse</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<style>
+/* VOICE: rolig og praktisk, som et ark i en kladdehæfte
+   IDEA: et opgaveark med kladdepapir under
+   PICTURE: opgaven øverst, regnefeltet fylder resten
+   COLOUR and TYPE: kun sort og hvid til e-ink, Georgia/serif til matematik
+   LAYOUT: én kolonne, store knapper, ingen animationer */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:10px 12px 40px}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:8px}
+header h1{font-size:18px;margin:0;flex:1}
+.count{font-size:14px}
+button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);font-weight:700}
+button.on{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.tag{font-size:14px;margin:12px 0 2px}
+.q{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.55;margin:4px 0 10px}
+.q sup{font-size:.7em}
+.q .m,.box .m{font-style:italic}
+.ans{display:grid;gap:8px;margin:8px 0}
+.row{display:flex;align-items:center;gap:8px}
+.row label{flex:0 0 auto;max-width:45%;font-family:Georgia,serif;font-size:17px}
+.row input{flex:1;font:18px Georgia,serif;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:6px;padding:8px;min-height:44px;width:100%}
+.row .mk{flex:0 0 28px;font-size:22px;text-align:center;font-weight:700}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.keys button{min-width:44px;padding:4px 8px;font-family:Georgia,serif}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.acts button{padding:6px 4px}
+.box{border:2px solid var(--ink);border-radius:6px;padding:10px 12px;margin:8px 0;font-family:Georgia,serif;font-size:17px}
+.box:empty{display:none}
+.box p{margin:6px 0}
+.box h3{margin:0 0 4px;font:700 15px system-ui,sans-serif}
+.box table{border-collapse:collapse;margin:6px 0}
+.box td,.box th{border:1px solid var(--ink);padding:3px 8px;text-align:right}
+.fb{font:700 17px system-ui,sans-serif}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:14px;border-top:2px solid var(--ink);padding-top:10px}
+.tools .sp{flex:1}
+.tools label{display:flex;align-items:center;gap:6px;font-size:15px}
+.tools input{width:22px;height:22px;accent-color:var(--ink)}
+.padw{position:relative;border:2px solid var(--ink);border-radius:6px;margin-top:8px;overflow:hidden;
+  background-image:linear-gradient(var(--ink) 1px,transparent 1px);background-size:100% 40px;background-position:0 39px}
+.padw::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:.88;pointer-events:none}
+canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas.pan{touch-action:pan-y}
+#topics{border:2px solid var(--ink);border-radius:6px;padding:10px;margin:10px 0}
+#topics[hidden]{display:none}
+#topics label{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+#topics input{width:24px;height:24px;accent-color:var(--ink);flex:none}
+.small{font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Mat A · 5 minutter</h1>
+  <span class="count" id="count"></span>
+  <button id="btnTopics" aria-expanded="false">Emner</button>
+</header>
+
+<div id="topics" hidden>
+  <div class="small">Vælg de moduler opgaverne skal komme fra:</div>
+  <div id="tlist"></div>
+  <button id="tclose" class="pri">Færdig</button>
+</div>
+
+<div class="tag" id="tag"></div>
+<div class="q" id="q">Indlæser …</div>
+<div class="ans" id="ans"></div>
+<div class="keys" id="keys"></div>
+<div class="acts">
+  <button class="pri" id="bCheck">Tjek</button>
+  <button id="bHint">Hjælp</button>
+  <button id="bSol">Løsning</button>
+  <button id="bNew">Ny</button>
+</div>
+<div class="box" id="fb"></div>
+<div class="box" id="help"></div>
+
+<div class="tools">
+  <button id="tPen" class="on">Pen</button>
+  <button id="tErase">Viskelæder</button>
+  <button id="tUndo">Fortryd</button>
+  <button id="tClear">Ryd</button>
+  <span class="sp"></span>
+  <label><input type="checkbox" id="penOnly"> Kun stylus</label>
+</div>
+<div class="padw"><canvas id="pad"></canvas></div>
+<div class="tools"><button id="tMore">Mere plads ↓</button><span class="small">Kladden ryddes når du tager en ny opgave.</span></div>
+</div>
+
+<script>
+{
+/* ---------- hjælpefunktioner ---------- */
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const nz=(a,b)=>{let v;do v=ri(a,b);while(v===0);return v};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const R2D=180/Math.PI,D2R=Math.PI/180;
+function fmt(v,d=2){if(!isFinite(v))return '?';let s=(Math.round(v*10**d)/10**d).toFixed(d);if(s.includes('.'))s=s.replace(/\.?0+$/,'');if(s==='-0')s='0';return s.replace('.',',').replace('-','−')}
+const xp=n=>n===0?'':n===1?'<span class=m>x</span>':`<span class=m>x</span><sup>${n}</sup>`;
+const T=(c,b,e,keep)=>({c,b,e,keep});
+function S(ts){let o='';for(const t of ts){if(!t.c)continue;const a=Math.abs(t.c),neg=t.c<0;o+=o?(neg?' − ':' + '):(neg?'−':'');o+=(a===1&&t.b&&!t.keep?'':fmt(a,3))+t.b}return o||'0'}
+const E=ts=>ts.filter(t=>t.c).map(t=>`(${t.c})*(${t.e})`).join('+')||'0';
+const poly=tt=>tt.map(([c,n])=>T(c,xp(n),`x^${n}`));
+const kx=k=>(k===1?'':k===-1?'−':fmt(k))+'<span class=m>x</span>';
+const ex=k=>`<span class=m>e</span><sup>${kx(k)}</sup>`;
+const vec=(n,a)=>`<b>${n}</b> = (${a.map(v=>fmt(v)).join('; ')})`;
+const par=s=>/^[^ ]*$/.test(s)&&!/^[−-]/.test(s)?s:`(${s})`;
+const num=(label,v,tol)=>({label,kind:'num',v,tol});
+const P=s=>`<p>${s}</p>`;
+
+/* ---------- udtryksparser ---------- */
+const FN={sin:Math.sin,cos:Math.cos,tan:Math.tan,ln:Math.log,log:Math.log10,sqrt:Math.sqrt,exp:Math.exp,abs:Math.abs};
+const NAMES=['sqrt','sin','cos','tan','exp','abs','ln','log','pi','x','t','e'];
+function tokens(src){
+  src=src.replace(/\s+/g,'').replace(/[−–]/g,'-').replace(/[·×∙⋅]/g,'*').replace(/÷/g,'/').replace(/,/g,'.').replace(/²/g,'^2').replace(/³/g,'^3').replace(/π/g,'pi').replace(/√/g,'sqrt').toLowerCase();
+  const out=[];let i=0;
+  while(i<src.length){const c=src[i];
+    if(/[0-9.]/.test(c)){let j=i;while(j<src.length&&/[0-9.]/.test(src[j]))j++;const v=parseFloat(src.slice(i,j));if(isNaN(v))throw 0;out.push({t:'n',v});i=j}
+    else if(/[a-z]/.test(c)){let j=i;while(j<src.length&&/[a-z]/.test(src[j]))j++;let w=src.slice(i,j);
+      while(w){const n=NAMES.find(n=>w.startsWith(n));if(!n)throw 0;out.push({t:'id',v:n});w=w.slice(n.length)}i=j}
+    else if('+-*/^()'.includes(c)){out.push({t:c});i++}
+    else throw 0}
+  return out}
+function compile(src){
+  const tk=tokens(src);let p=0;const pk=()=>tk[p],nx=()=>tk[p++];
+  const expr=()=>{let a=term();while(pk()&&(pk().t==='+'||pk().t==='-')){const o=nx().t,b=term(),l=a;a=o==='+'?x=>l(x)+b(x):x=>l(x)-b(x)}return a};
+  const starts=t=>t&&(t.t==='n'||t.t==='id'||t.t==='(');
+  const term=()=>{let a=unary();for(;;){const t=pk();
+    if(t&&(t.t==='*'||t.t==='/')){nx();const b=unary(),l=a;a=t.t==='*'?x=>l(x)*b(x):x=>l(x)/b(x)}
+    else if(starts(t)){const b=power(),l=a;a=x=>l(x)*b(x)}else break}return a};
+  const unary=()=>{const t=pk();if(t&&t.t==='-'){nx();const a=unary();return x=>-a(x)}if(t&&t.t==='+'){nx();return unary()}return power()};
+  const power=()=>{const a=atom();if(pk()&&pk().t==='^'){nx();const b=unary();return x=>Math.pow(a(x),b(x))}return a};
+  const atom=()=>{const t=nx();if(!t)throw 0;
+    if(t.t==='n'){const v=t.v;return()=>v}
+    if(t.t==='('){const a=expr();if(!pk()||nx().t!==')')throw 0;return a}
+    if(t.t==='id'){if(t.v==='x'||t.v==='t')return x=>x;if(t.v==='e')return()=>Math.E;if(t.v==='pi')return()=>Math.PI;
+      const f=FN[t.v];const a=power();return x=>f(a(x))}
+    throw 0};
+  const f=expr();if(p!==tk.length)throw 0;return f}
+const clean=s=>{s=s.trim();const i=s.lastIndexOf('=');return i>=0?s.slice(i+1):s};
+
+/* ---------- emner ---------- */
+const MODS=[
+ ['1','Funktioner og modeller (1-1 til 1-4)'],
+ ['2','Differentialregning (2-2 til 2-4)'],
+ ['3','Integralregning (3-1 til 3-3)'],
+ ['4','Differentialligninger (4-2 til 4-4)'],
+ ['5','Plangeometri og vektorer (5-1 til 5-4)'],
+ ['6','Sandsynlighed og normalfordeling (6-2 til 6-4)'],
+ ['7','Vektorer i rummet (7-1, 7-2)']];
+
+const G=[];
+const add=(mod,name,fn)=>G.push({mod,name,fn});
+
+/* 1: Funktioner og modeller */
+add('1','Lineære funktioner',()=>{
+  const a=nz(-4,4),b=ri(-8,8),x1=ri(-3,2),x2=x1+ri(2,5),y1=a*x1+b,y2=a*x2+b;
+  return{q:`Grafen for en lineær funktion <span class=m>f</span>(<span class=m>x</span>) = <span class=m>ax</span> + <span class=m>b</span> går gennem punkterne (${fmt(x1)}; ${fmt(y1)}) og (${fmt(x2)}; ${fmt(y2)}). Bestem <span class=m>a</span> og <span class=m>b</span>.`,
+   ans:[num('a =',a),num('b =',b)],
+   hints:['Hældningen: <span class=m>a</span> = (<span class=m>y</span>₂ − <span class=m>y</span>₁) / (<span class=m>x</span>₂ − <span class=m>x</span>₁).','Når du har <span class=m>a</span>: <span class=m>b</span> = <span class=m>y</span>₁ − <span class=m>a</span>·<span class=m>x</span>₁.'],
+   sol:P(`<span class=m>a</span> = (${fmt(y2)} − ${par(fmt(y1))}) / (${fmt(x2)} − ${par(fmt(x1))}) = ${fmt(y2-y1)}/${fmt(x2-x1)} = ${fmt(a)}`)+P(`<span class=m>b</span> = ${fmt(y1)} − ${par(fmt(a))}·${par(fmt(x1))} = ${fmt(b)}`)+P(`Så <span class=m>f</span>(<span class=m>x</span>) = ${S(poly([[a,1],[b,0]]))}`)}});
+add('1','Eksponentiel vækst',()=>{
+  const v=ri(0,2);
+  if(v===0){const b=pick([2,3,5,10,20,50,100]),a=pick([1.5,2,3,0.5,0.8,1.2,1.1,0.9]),x2=ri(3,4);const y1=b*a,y2=b*a**x2;
+    return{q:`En eksponentielt voksende/aftagende funktion <span class=m>f</span>(<span class=m>x</span>) = <span class=m>b</span>·<span class=m>a</span><sup><span class=m>x</span></sup> går gennem (1; ${fmt(y1,4)}) og (${x2}; ${fmt(y2,4)}). Bestem <span class=m>a</span> og <span class=m>b</span>.`,
+     ans:[num('a =',a),num('b =',b)],
+     hints:['Brug formlen <span class=m>a</span> = <sup>(<span class=m>x</span>₂−<span class=m>x</span>₁)</sup>√(<span class=m>y</span>₂/<span class=m>y</span>₁), altså (<span class=m>y</span>₂/<span class=m>y</span>₁)^(1/(<span class=m>x</span>₂−<span class=m>x</span>₁)).','Derefter <span class=m>b</span> = <span class=m>y</span>₁ / <span class=m>a</span><sup><span class=m>x</span>₁</sup>.'],
+     sol:P(`<span class=m>a</span> = (${fmt(y2,4)}/${fmt(y1,4)})^(1/${x2-1}) = ${fmt(a)}`)+P(`<span class=m>b</span> = ${fmt(y1,4)}/${fmt(a)}<sup>1</sup> = ${fmt(b)}`)}}
+  if(v===1){const r=pick([2,3,4,5,6,7,8,12]),K=pick([5000,10000,25000]),T2=Math.log(2)/Math.log(1+r/100);
+    return{q:`Et beløb på ${K} kr. vokser med ${r} % om året. Bestem fordoblingstiden (i år, 2 decimaler).`,
+     ans:[num('T₂ =',T2)],
+     hints:[`Fremskrivningsfaktoren er <span class=m>a</span> = 1 + ${r}/100 = ${fmt(1+r/100)}.`,'Fordoblingstid: <span class=m>T</span>₂ = ln(2) / ln(<span class=m>a</span>).'],
+     sol:P(`<span class=m>a</span> = ${fmt(1+r/100)}`)+P(`<span class=m>T</span>₂ = ln(2)/ln(${fmt(1+r/100)}) ≈ ${fmt(T2)} år`)}}
+  const a=pick([0.95,0.9,0.85,0.8,0.7,0.97]),b=pick([40,100,250,800]),Th=Math.log(0.5)/Math.log(a);
+  return{q:`Mængden af et stof aftager efter <span class=m>f</span>(<span class=m>t</span>) = ${b}·${fmt(a)}<sup><span class=m>t</span></sup>, hvor <span class=m>t</span> er tiden i timer. Bestem halveringstiden (2 decimaler).`,
+   ans:[num('T½ =',Th)],
+   hints:['Halveringstid: <span class=m>T</span>½ = ln(½) / ln(<span class=m>a</span>).','Begyndelsesværdien '+b+' er ligegyldig for halveringstiden.'],
+   sol:P(`<span class=m>T</span>½ = ln(0,5)/ln(${fmt(a)}) ≈ ${fmt(Th)} timer`)}});
+add('1','Potensfunktioner',()=>{
+  if(Math.random()<.5){const a=pick([0.5,1.5,2,3,-1]),b=pick([2,3,4,5]),y1=b*4**a,y2=b*16**a;
+    return{q:`En potensfunktion <span class=m>f</span>(<span class=m>x</span>) = <span class=m>b</span>·<span class=m>x</span><sup><span class=m>a</span></sup> går gennem (4; ${fmt(y1,4)}) og (16; ${fmt(y2,4)}). Bestem <span class=m>a</span> og <span class=m>b</span>.`,
+     ans:[num('a =',a),num('b =',b)],
+     hints:['<span class=m>a</span> = ln(<span class=m>y</span>₂/<span class=m>y</span>₁) / ln(<span class=m>x</span>₂/<span class=m>x</span>₁).','<span class=m>b</span> = <span class=m>y</span>₁ / <span class=m>x</span>₁<sup><span class=m>a</span></sup>.'],
+     sol:P(`<span class=m>a</span> = ln(${fmt(y2,4)}/${fmt(y1,4)}) / ln(16/4) = ln(${fmt(y2/y1,4)})/ln(4) = ${fmt(a)}`)+P(`<span class=m>b</span> = ${fmt(y1,4)}/4<sup>${fmt(a)}</sup> = ${fmt(b)}`)}}
+  const a=pick([0.5,1.5,2,3,0.75,-0.5]),p=pick([10,20,25,50]),r=((1+p/100)**a-1)*100;
+  return{q:`For en potensfunktion gælder <span class=m>f</span>(<span class=m>x</span>) = 7·<span class=m>x</span><sup>${fmt(a)}</sup>. Hvor mange procent ændres <span class=m>f</span>(<span class=m>x</span>), når <span class=m>x</span> øges med ${p} %? (svar i %, med fortegn)`,
+   ans:[num('ændring i % =',r,0.06)],
+   hints:[`Når <span class=m>x</span> ganges med 1 + <span class=m>r</span><sub>x</sub> = ${fmt(1+p/100)}, ganges <span class=m>y</span> med (1 + <span class=m>r</span><sub>x</sub>)<sup><span class=m>a</span></sup>.`,'Konstanten 7 er ligegyldig.'],
+   sol:P(`1 + <span class=m>r</span><sub>y</sub> = ${fmt(1+p/100)}<sup>${fmt(a)}</sup> = ${fmt(1+r/100,4)}`)+P(`<span class=m>r</span><sub>y</sub> ≈ ${fmt(r)} %`)}});
+add('1','Trigonometri i trekanter',()=>{
+  const v=ri(0,2);
+  if(v===0){const c=ri(6,15),a=ri(2,c-1),A=Math.asin(a/c)*R2D;
+    return{q:`I trekant <span class=m>ABC</span> er ∠<span class=m>C</span> = 90°, hypotenusen <span class=m>c</span> = ${c} og kateten <span class=m>a</span> = ${a}. Bestem ∠<span class=m>A</span> (1 decimal) og siden <span class=m>b</span>.`,
+     ans:[num('∠A =',A,0.06),num('b =',Math.sqrt(c*c-a*a))],
+     hints:['sin(<span class=m>A</span>) = modstående katete / hypotenuse = <span class=m>a</span>/<span class=m>c</span>.','<span class=m>b</span> findes med Pythagoras: <span class=m>b</span> = √(<span class=m>c</span>² − <span class=m>a</span>²).'],
+     sol:P(`<span class=m>A</span> = sin<sup>−1</sup>(${a}/${c}) ≈ ${fmt(A,1)}°`)+P(`<span class=m>b</span> = √(${c}² − ${a}²) = √${c*c-a*a} ≈ ${fmt(Math.sqrt(c*c-a*a))}`)}}
+  if(v===1){const b=ri(4,12),c=ri(4,12),A=ri(25,140),a=Math.sqrt(b*b+c*c-2*b*c*Math.cos(A*D2R));
+    return{q:`I trekant <span class=m>ABC</span> er <span class=m>b</span> = ${b}, <span class=m>c</span> = ${c} og ∠<span class=m>A</span> = ${A}°. Bestem siden <span class=m>a</span>.`,
+     ans:[num('a =',a)],
+     hints:['Du kender to sider og vinklen mellem dem: brug cosinusrelationen.','<span class=m>a</span>² = <span class=m>b</span>² + <span class=m>c</span>² − 2<span class=m>bc</span>·cos(<span class=m>A</span>).'],
+     sol:P(`<span class=m>a</span>² = ${b}² + ${c}² − 2·${b}·${c}·cos(${A}°) = ${fmt(a*a)}`)+P(`<span class=m>a</span> ≈ ${fmt(a)}`)}}
+  const A=ri(30,80),B=ri(30,80),a=ri(5,15),b=a*Math.sin(B*D2R)/Math.sin(A*D2R);
+  return{q:`I trekant <span class=m>ABC</span> er ∠<span class=m>A</span> = ${A}°, ∠<span class=m>B</span> = ${B}° og <span class=m>a</span> = ${a}. Bestem siden <span class=m>b</span> og ∠<span class=m>C</span>.`,
+   ans:[num('b =',b),num('∠C =',180-A-B)],
+   hints:['Sinusrelationen: <span class=m>a</span>/sin(<span class=m>A</span>) = <span class=m>b</span>/sin(<span class=m>B</span>).','Vinkelsummen i en trekant er 180°.'],
+   sol:P(`<span class=m>b</span> = ${a}·sin(${B}°)/sin(${A}°) ≈ ${fmt(b)}`)+P(`∠<span class=m>C</span> = 180° − ${A}° − ${B}° = ${180-A-B}°`)}});
+
+/* 2: Differentialregning */
+const DIFF=[
+ ()=>{const a=nz(-6,6),n=ri(2,5),b=nz(-6,6),m=ri(1,n-1),c=ri(-9,9);const f=poly([[a,n],[b,m],[c,0]]),d=poly([[a*n,n-1],[b*m,m-1]]);
+   return{f:S(f),d:E(d),dh:S(d),why:'Brug (<span class=m>x</span><sup><span class=m>n</span></sup>)′ = <span class=m>n</span>·<span class=m>x</span><sup><span class=m>n</span>−1</sup> på hvert led. Konstanter differentieres til 0.'}},
+ ()=>{const a=nz(-5,5),k=nz(-4,4);const f=[T(a,ex(k),`exp(${k}*x)`)],d=[T(a*k,ex(k),`exp(${k}*x)`)];
+   return{f:S(f),d:E(d),dh:S(d),why:'(<span class=m>e</span><sup><span class=m>kx</span></sup>)′ = <span class=m>k</span>·<span class=m>e</span><sup><span class=m>kx</span></sup>.'}},
+ ()=>{const a=nz(-6,6),b=nz(-4,4);const f=[T(a,'·ln(<span class=m>x</span>)','log(x)'),T(b,xp(2),'x^2')];
+   return{f:S(f).replace(/^(−?)1·/,'$1').replace(/^(−?[\d,]+)·ln/,'$1ln'),d:`${a}/x+${2*b}*x`,dh:S([T(a,'/<span class=m>x</span>','1/x',1),T(2*b,xp(1),'x')]),why:'(ln <span class=m>x</span>)′ = 1/<span class=m>x</span> og (<span class=m>x</span>²)′ = 2<span class=m>x</span>.'}},
+ ()=>{const n=ri(1,3),k=nz(-3,3);
+   return{f:`${xp(n)}·${ex(k)}`,d:`${n}*x^${n-1}*exp(${k}*x)+${k}*x^${n}*exp(${k}*x)`,dh:`${n===1?'':n}${xp(n-1)}${n===1?'':'·'}${ex(k)} ${k<0?'−':'+'} ${Math.abs(k)===1?'':Math.abs(k)}${xp(n)}·${ex(k)}`.replace(/^·/,''),why:'Produktreglen: (<span class=m>f·g</span>)′ = <span class=m>f</span>′·<span class=m>g</span> + <span class=m>f</span>·<span class=m>g</span>′.'}},
+ ()=>{const a=nz(-5,5),b=nz(-7,7),n=ri(2,6);const ins=S(poly([[a,1],[b,0]]));
+   return{f:`(${ins})<sup>${n}</sup>`,d:`${n*a}*(${a}*x+${b})^${n-1}`,dh:`${fmt(n*a)}·(${ins})${n-1>1?'<sup>'+(n-1)+'</sup>':''}`,why:'Kædereglen: ydre funktion <span class=m>u</span><sup>'+n+'</sup> differentieres, ganget med den indre afledte '+fmt(a)+'.'}},
+ ()=>{const a=nz(-5,5),k=ri(1,5),s=Math.random()<.5;const kk=k===1?'':k;
+   return s?{f:S([T(a,`·sin(${kk}<span class=m>x</span>)`,'')]).replace(/^(−?)1·/,'$1').replace('·',''),d:`${a*k}*cos(${k}*x)`,dh:S([T(a*k,`cos(${kk}<span class=m>x</span>)`,'')]),why:'(sin(<span class=m>kx</span>))′ = <span class=m>k</span>·cos(<span class=m>kx</span>).'}
+     :{f:S([T(a,`cos(${kk}<span class=m>x</span>)`,'')]),d:`${-a*k}*sin(${k}*x)`,dh:S([T(-a*k,`sin(${kk}<span class=m>x</span>)`,'')]),why:'(cos(<span class=m>kx</span>))′ = −<span class=m>k</span>·sin(<span class=m>kx</span>).'}},
+ ()=>{const a=ri(1,6),b=ri(1,9);const ins=S(poly([[a,1],[b,0]]));
+   return{f:`√(${ins})`,d:`${a}/(2*sqrt(${a}*x+${b}))`,dh:`${a} / (2√(${ins}))`,why:'(√<span class=m>u</span>)′ = 1/(2√<span class=m>u</span>), ganget med den indre afledte.'}},
+ ()=>{const c=ri(1,6);
+   return{f:`<span class=m>x</span> / (<span class=m>x</span> + ${c})`,d:`${c}/(x+${c})^2`,dh:`${c} / (<span class=m>x</span> + ${c})²`,why:'Kvotientreglen: (<span class=m>f/g</span>)′ = (<span class=m>f</span>′<span class=m>g</span> − <span class=m>fg</span>′)/<span class=m>g</span>².'}},
+ ()=>{const a=nz(-4,4);
+   return{f:`${a===1?'':a===-1?'−':fmt(a)}<span class=m>x</span>·ln(<span class=m>x</span>)`,d:`${a}*(log(x)+1)`,dh:`${a===1?'':a===-1?'−':fmt(a)+'·'}(ln(<span class=m>x</span>) + 1)`,why:'Produktreglen med (ln <span class=m>x</span>)′ = 1/<span class=m>x</span>.'}}];
+add('2','Differentiation',()=>{const t=pick(DIFF)();
+  return{q:`Bestem <span class=m>f</span>′(<span class=m>x</span>), når<br><span class=m>f</span>(<span class=m>x</span>) = ${t.f}`,
+   ans:[{label:"f′(x) =",kind:'expr',v:t.d}],
+   hints:[t.why,'Skriv fx 6x^2-2, 3e^(2x), 1/(2sqrt(x)) eller 4(2x+1)^3. Gangetegn kan udelades.'],
+   sol:P(`<span class=m>f</span>′(<span class=m>x</span>) = ${t.dh}`)}});
+add('2','Tangentligning',()=>{
+  const a=nz(-3,3),b=ri(-5,5),c=ri(-6,6),x0=ri(-3,3),m=2*a*x0+b,y0=a*x0*x0+b*x0+c,q=y0-m*x0;
+  return{q:`Bestem en ligning for tangenten til grafen for <span class=m>f</span>(<span class=m>x</span>) = ${S(poly([[a,2],[b,1],[c,0]]))} i punktet med <span class=m>x</span>₀ = ${fmt(x0)}. Skriv den som <span class=m>y</span> = <span class=m>ax</span> + <span class=m>b</span>.`,
+   ans:[num('a =',m),num('b =',q)],
+   hints:['Tangentens hældning er <span class=m>f</span>′(<span class=m>x</span>₀).','Brug <span class=m>y</span> = <span class=m>f</span>′(<span class=m>x</span>₀)(<span class=m>x</span> − <span class=m>x</span>₀) + <span class=m>f</span>(<span class=m>x</span>₀).'],
+   sol:P(`<span class=m>f</span>′(<span class=m>x</span>) = ${S(poly([[2*a,1],[b,0]]))}, så <span class=m>f</span>′(${fmt(x0)}) = ${fmt(m)}`)+P(`<span class=m>f</span>(${fmt(x0)}) = ${fmt(y0)}`)+P(`<span class=m>y</span> = ${fmt(m)}(<span class=m>x</span> − ${par(fmt(x0))}) + ${par(fmt(y0))} ⇔ <span class=m>y</span> = ${S(poly([[m,1],[q,0]]))}`)}});
+add('2','Newtons metode',()=>{
+  const n=pick([2,3]),k=n===2?pick([2,3,5,6,7,8,10,11,13,15,17,20]):pick([2,3,5,6,7,10,12,20]),x0=Math.max(1,Math.round(k**(1/n)));
+  const f=x=>x**n-k,d=x=>n*x**(n-1),x1=x0-f(x0)/d(x0),x2=x1-f(x1)/d(x1);
+  return{q:`Brug Newtons metode på <span class=m>f</span>(<span class=m>x</span>) = <span class=m>x</span><sup>${n}</sup> − ${k} med startværdi <span class=m>x</span>₀ = ${x0}. Bestem <span class=m>x</span>₁ og <span class=m>x</span>₂ (4 decimaler).`,
+   ans:[num('x₁ =',x1,6e-4),num('x₂ =',x2,6e-4)],
+   hints:['<span class=m>x</span><sub>n+1</sub> = <span class=m>x</span><sub>n</sub> − <span class=m>f</span>(<span class=m>x</span><sub>n</sub>) / <span class=m>f</span>′(<span class=m>x</span><sub>n</sub>).',`<span class=m>f</span>′(<span class=m>x</span>) = ${n}${xp(n-1)}.`],
+   sol:P(`<span class=m>x</span>₁ = ${x0} − (${fmt(f(x0),4)})/(${fmt(d(x0),4)}) = ${fmt(x1,4)}`)+P(`<span class=m>x</span>₂ = ${fmt(x1,4)} − (${fmt(f(x1),4)})/(${fmt(d(x1),4)}) = ${fmt(x2,4)}`)+P(`(Til sammenligning: <sup>${n}</sup>√${k} ≈ ${fmt(k**(1/n),5)})`)}});
+add('2','Monotoni og ekstrema',()=>{
+  const r1=ri(-4,1),r2=r1+ri(1,4),s=pick([1,-1]),c=ri(-5,5);
+  const f=poly([[2*s,3],[-3*s*(r1+r2),2],[6*s*r1*r2,1],[c,0]]);
+  const mx=s>0?r1:r2,mn=s>0?r2:r1;
+  return{q:`Bestem <span class=m>x</span>-værdierne for lokalt maksimum og lokalt minimum for<br><span class=m>f</span>(<span class=m>x</span>) = ${S(f)}`,
+   ans:[num('lokalt maks. x =',mx),num('lokalt min. x =',mn)],
+   hints:['Løs <span class=m>f</span>′(<span class=m>x</span>) = 0.',`<span class=m>f</span>′(<span class=m>x</span>) = ${S(poly([[6*s,2],[-6*s*(r1+r2),1],[6*s*r1*r2,0]]))}. Divider med ${6*s<0?'−6':'6'} og løs andengradsligningen.`,'Lav en fortegnslinje for <span class=m>f</span>′: hvor skifter den fra + til − (maks.) og fra − til + (min.)?'],
+   sol:P(`<span class=m>f</span>′(<span class=m>x</span>) = ${S(poly([[6*s,2],[-6*s*(r1+r2),1],[6*s*r1*r2,0]]))} = ${s<0?'−':''}6(<span class=m>x</span> − ${par(fmt(r1))})(<span class=m>x</span> − ${par(fmt(r2))})`)+P(`Nulpunkter: <span class=m>x</span> = ${r1} og <span class=m>x</span> = ${r2}.`)+P(`Fortegn af <span class=m>f</span>′: ${s>0?'+ , − , +':'− , + , −'}. Lokalt maks. i <span class=m>x</span> = ${mx}, lokalt min. i <span class=m>x</span> = ${mn}.`)}});
+
+/* 3: Integralregning */
+const ANTI=[
+ ()=>{const n=ri(0,4),c=nz(-4,4);return{f:T(c*(n+1),xp(n),`x^${n}`),F:T(c,xp(n+1),`x^${n+1}`)}},
+ ()=>{const k=nz(-3,3),m=nz(-4,4);return{f:T(m*k,ex(k),`exp(${k}*x)`),F:T(m,ex(k),`exp(${k}*x)`)}},
+ ()=>{const a=nz(-6,6);return{f:T(a,'/<span class=m>x</span>','1/x',1),F:T(a,'·ln(<span class=m>x</span>)','log(x)',1)}},
+ ()=>{const k=ri(1,4),m=nz(-3,3),kk=k===1?'':k;return{f:T(m*k,`cos(${kk}<span class=m>x</span>)`,`cos(${k}*x)`),F:T(m,`sin(${kk}<span class=m>x</span>)`,`sin(${k}*x)`)}},
+ ()=>{const m=nz(-3,3);return{f:T(3*m,'√<span class=m>x</span>','sqrt(x)'),F:T(2*m,'<span class=m>x</span><sup>3/2</sup>','x^1.5')}}];
+add('3','Stamfunktioner',()=>{
+  const i=ri(0,ANTI.length-1);let j;do j=ri(0,ANTI.length-1);while(j===i);
+  const a=ANTI[i](),b=ANTI[j]();
+  return{q:`Bestem en stamfunktion til<br><span class=m>f</span>(<span class=m>x</span>) = ${S([a.f,b.f])}`,
+   ans:[{label:'F(x) =',kind:'anti',v:E([a.F,b.F])}],
+   hints:['Find en stamfunktion til hvert led for sig.','Regler: ∫<span class=m>x</span><sup><span class=m>n</span></sup> = <span class=m>x</span><sup><span class=m>n</span>+1</sup>/(<span class=m>n</span>+1), ∫<span class=m>e</span><sup><span class=m>kx</span></sup> = <span class=m>e</span><sup><span class=m>kx</span></sup>/<span class=m>k</span>, ∫1/<span class=m>x</span> = ln <span class=m>x</span>, ∫cos(<span class=m>kx</span>) = sin(<span class=m>kx</span>)/<span class=m>k</span>, √<span class=m>x</span> = <span class=m>x</span><sup>1/2</sup>.','Tjek dig selv: differentierer du dit svar, skal du få <span class=m>f</span>(<span class=m>x</span>). Konstanten <span class=m>k</span> må du gerne udelade.'],
+   sol:P(`<span class=m>F</span>(<span class=m>x</span>) = ${S([a.F,b.F])} + <span class=m>k</span>`)}});
+add('3','Bestemt integral',()=>{
+  const p=nz(-3,3),q=ri(-4,4),r=ri(-5,5),a=ri(-2,1),b=a+ri(1,3);
+  const F=x=>p*x**3/3+q*x*x/2+r*x,v=F(b)-F(a);
+  return{q:`Beregn ∫<sub>${fmt(a)}</sub><sup>${fmt(b)}</sup> (${S(poly([[p,2],[q,1],[r,0]]))}) d<span class=m>x</span>`,
+   ans:[num('værdi =',v)],
+   hints:['Find en stamfunktion <span class=m>F</span>, og beregn <span class=m>F</span>(øvre) − <span class=m>F</span>(nedre).',`<span class=m>F</span>(<span class=m>x</span>) = ${S([T(p/3,xp(3),''),T(q/2,xp(2),''),T(r,xp(1),'')])}`],
+   sol:P(`<span class=m>F</span>(<span class=m>x</span>) = ${S([T(p/3,xp(3),''),T(q/2,xp(2),''),T(r,xp(1),'')])}`)+P(`<span class=m>F</span>(${fmt(b)}) − <span class=m>F</span>(${fmt(a)}) = ${fmt(F(b),4)} − ${par(fmt(F(a),4))} = ${fmt(v,4)}`)}});
+add('3','Areal',()=>{
+  if(Math.random()<.5){const r1=ri(-3,1),r2=r1+ri(1,4),k=ri(1,3),A=k*(r2-r1)**3/6;
+    const f=poly([[-k,2],[k*(r1+r2),1],[-k*r1*r2,0]]);
+    return{q:`Bestem arealet af det område, der afgrænses af grafen for <span class=m>f</span>(<span class=m>x</span>) = ${S(f)} og <span class=m>x</span>-aksen.`,
+     ans:[num('areal =',A)],
+     hints:['Find først nulpunkterne for <span class=m>f</span> — det er grænserne.','Grafen ligger over <span class=m>x</span>-aksen mellem nulpunkterne, så arealet er ∫ <span class=m>f</span>(<span class=m>x</span>) d<span class=m>x</span>.'],
+     sol:P(`<span class=m>f</span>(<span class=m>x</span>) = ${k===1?'−':'−'+k}(<span class=m>x</span> − ${par(fmt(r1))})(<span class=m>x</span> − ${par(fmt(r2))}), nulpunkter ${r1} og ${r2}.`)+P(`Areal = ∫<sub>${r1}</sub><sup>${r2}</sup> <span class=m>f</span>(<span class=m>x</span>) d<span class=m>x</span> = ${fmt(A,4)}`)}}
+  const m=ri(1,5),A=m**3/6;
+  return{q:`Bestem arealet af området mellem graferne for <span class=m>f</span>(<span class=m>x</span>) = <span class=m>x</span>² og <span class=m>g</span>(<span class=m>x</span>) = ${m===1?'':m}<span class=m>x</span>.`,
+   ans:[num('areal =',A)],
+   hints:['Find skæringspunkterne: løs <span class=m>x</span>² = '+(m===1?'':m)+'<span class=m>x</span>.','Mellem skæringerne ligger <span class=m>g</span> øverst: areal = ∫(<span class=m>g</span> − <span class=m>f</span>) d<span class=m>x</span>.'],
+   sol:P(`Skæring: <span class=m>x</span> = 0 og <span class=m>x</span> = ${m}.`)+P(`Areal = ∫<sub>0</sub><sup>${m}</sup> (${m===1?'':m}<span class=m>x</span> − <span class=m>x</span>²) d<span class=m>x</span> = [${fmt(m/2)}<span class=m>x</span>² − <span class=m>x</span>³/3]<sub>0</sub><sup>${m}</sup> = ${fmt(A,4)}`)}});
+add('3','Omdrejningslegemer',()=>{
+  const v=ri(0,3),b=ri(1,4);let f,V,int;
+  if(v===0){const k=ri(1,3);f=`${k===1?'':k}√<span class=m>x</span>`;V=Math.PI*k*k*b*b/2;int=`${k*k}<span class=m>x</span>`}
+  else if(v===1){f='<span class=m>x</span>²';V=Math.PI*b**5/5;int='<span class=m>x</span><sup>4</sup>'}
+  else if(v===2){const k=pick([0.5,1,2]);f=`${k===1?'':fmt(k)}<span class=m>x</span>`;V=Math.PI*k*k*b**3/3;int=`${fmt(k*k)}<span class=m>x</span>²`}
+  else{f='<span class=m>e</span><sup><span class=m>x</span></sup>';V=Math.PI*(Math.exp(2*b)-1)/2;int='<span class=m>e</span><sup>2<span class=m>x</span></sup>'}
+  return{q:`Området mellem grafen for <span class=m>f</span>(<span class=m>x</span>) = ${f}, <span class=m>x</span>-aksen og linjerne <span class=m>x</span> = 0 og <span class=m>x</span> = ${b} drejes 360° om <span class=m>x</span>-aksen. Bestem rumfanget.`,
+   ans:[num('V =',V,Math.max(0.02,V*0.002))],
+   hints:['<span class=m>V</span> = π·∫<sub>a</sub><sup>b</sup> <span class=m>f</span>(<span class=m>x</span>)² d<span class=m>x</span>.',`<span class=m>f</span>(<span class=m>x</span>)² = ${int}.`],
+   sol:P(`<span class=m>V</span> = π∫<sub>0</sub><sup>${b}</sup> ${int} d<span class=m>x</span> ≈ ${fmt(V)}`)}});
+
+/* 4: Differentialligninger */
+add('4','Differentialligninger',()=>{
+  const v=ri(0,3);
+  if(v===0){const k=pick([0.2,0.3,0.5,-0.1,-0.25,0.04]),y0=pick([3,5,10,50,200]),t=ri(2,8),yt=y0*Math.exp(k*t);
+    return{q:`Funktionen <span class=m>f</span> er løsning til <span class=m>y</span>′ = ${fmt(k)}·<span class=m>y</span> med <span class=m>f</span>(0) = ${y0}. Bestem <span class=m>f</span>(${t}).`,
+     ans:[num(`f(${t}) =`,yt,Math.max(0.011,yt*0.002))],
+     hints:['Den fuldstændige løsning til <span class=m>y</span>′ = <span class=m>ky</span> er <span class=m>y</span> = <span class=m>c</span>·<span class=m>e</span><sup><span class=m>kx</span></sup>.','Begyndelsesbetingelsen giver <span class=m>c</span> = <span class=m>f</span>(0).'],
+     sol:P(`<span class=m>f</span>(<span class=m>x</span>) = ${y0}·<span class=m>e</span><sup>${fmt(k)}<span class=m>x</span></sup>`)+P(`<span class=m>f</span>(${t}) = ${y0}·<span class=m>e</span><sup>${fmt(k*t)}</sup> ≈ ${fmt(yt)}`)}}
+  if(v===1){const a=pick([0.1,0.2,0.5,0.25]),M=pick([20,40,60,100]),b=a*M,y0=ri(0,10),t=ri(2,10),yt=M+(y0-M)*Math.exp(-a*t);
+    return{q:`Funktionen <span class=m>f</span> er løsning til <span class=m>y</span>′ = ${fmt(b)} − ${fmt(a)}·<span class=m>y</span> med <span class=m>f</span>(0) = ${y0}. Bestem <span class=m>f</span>(${t}) og den værdi <span class=m>f</span>(<span class=m>x</span>) nærmer sig.`,
+     ans:[num(`f(${t}) =`,yt),num('grænseværdi =',M)],
+     hints:['<span class=m>y</span>′ = <span class=m>b</span> − <span class=m>ay</span> har løsningen <span class=m>y</span> = <span class=m>b</span>/<span class=m>a</span> + <span class=m>c</span>·<span class=m>e</span><sup>−<span class=m>ax</span></sup>.','Grænseværdien er <span class=m>b</span>/<span class=m>a</span> (der hvor <span class=m>y</span>′ = 0).'],
+     sol:P(`<span class=m>b</span>/<span class=m>a</span> = ${fmt(b)}/${fmt(a)} = ${M}`)+P(`<span class=m>f</span>(0) = ${y0} giver <span class=m>c</span> = ${y0} − ${M} = ${fmt(y0-M)}`)+P(`<span class=m>f</span>(<span class=m>x</span>) = ${M} ${y0-M<0?'−':'+'} ${fmt(Math.abs(y0-M))}·<span class=m>e</span><sup>−${fmt(a)}<span class=m>x</span></sup>, så <span class=m>f</span>(${t}) ≈ ${fmt(yt)}`)}}
+  if(v===2){const p=nz(-3,3),q=ri(-4,4),x0=ri(0,2),y0=ri(-4,6),x1=x0+ri(1,2);
+    const g=poly([[3*p,2],[2*q,1]]),F=x=>p*x**3+q*x*x,c=y0-F(x0);
+    return{q:`Bestem løsningen <span class=m>f</span> til <span class=m>y</span>′ = ${S(g)}, hvis graf går gennem (${x0}; ${y0}). Angiv <span class=m>f</span>(${x1}).`,
+     ans:[num(`f(${x1}) =`,F(x1)+c)],
+     hints:['Når <span class=m>y</span>′ kun afhænger af <span class=m>x</span>, er <span class=m>y</span> en stamfunktion: integrér.','Bestem konstanten <span class=m>k</span> ud fra punktet.'],
+     sol:P(`<span class=m>y</span> = ${S(poly([[p,3],[q,2]]))} + <span class=m>k</span>`)+P(`${y0} = ${fmt(F(x0))} + <span class=m>k</span> ⇒ <span class=m>k</span> = ${fmt(c)}`)+P(`<span class=m>f</span>(${x1}) = ${fmt(F(x1))} + ${par(fmt(c))} = ${fmt(F(x1)+c)}`)}}
+  const a=nz(-3,3),b=nz(-3,3),x0=ri(-2,3),y0=nz(-3,4),m=a*x0*y0+b*x0,ic=y0-m*x0;
+  return{q:`En løsningskurve til <span class=m>y</span>′ = ${S([T(a,'<span class=m>x</span><span class=m>y</span>',''),T(b,'<span class=m>x</span>','')])} går gennem punktet <span class=m>P</span>(${x0}; ${y0}). Bestem tangentens ligning <span class=m>y</span> = <span class=m>ax</span> + <span class=m>b</span> i <span class=m>P</span>.`,
+   ans:[num('a =',m),num('b =',ic)],
+   hints:['Hældningen i <span class=m>P</span> får du ved at indsætte punktets koordinater i højresiden af differentialligningen.','Brug derefter <span class=m>y</span> = <span class=m>a</span>(<span class=m>x</span> − <span class=m>x</span>₀) + <span class=m>y</span>₀.'],
+   sol:P(`<span class=m>y</span>′ = ${fmt(a)}·${par(fmt(x0))}·${par(fmt(y0))} + ${par(fmt(b))}·${par(fmt(x0))} = ${fmt(m)}`)+P(`<span class=m>y</span> = ${fmt(m)}(<span class=m>x</span> − ${par(fmt(x0))}) + ${par(fmt(y0))} ⇔ <span class=m>y</span> = ${S(poly([[m,1],[ic,0]]))}`)}});
+add('4','Eulers metode',()=>{
+  const F=pick([[ (x,y)=>x+y,'<span class=m>x</span> + <span class=m>y</span>'],[(x,y)=>y-x,'<span class=m>y</span> − <span class=m>x</span>'],[(x,y)=>0.5*y,'0,5<span class=m>y</span>'],[(x,y)=>x*y,'<span class=m>x</span>·<span class=m>y</span>'],[(x,y)=>2*x-y,'2<span class=m>x</span> − <span class=m>y</span>']]);
+  const h=pick([0.5,0.2,0.1]),y0=ri(1,3),n=3;let x=0,y=y0,rows=`<tr><th>n</th><th>x</th><th>y</th><th>y′</th></tr>`;
+  for(let i=0;i<n;i++){const d=F[0](x,y);rows+=`<tr><td>${i}</td><td>${fmt(x)}</td><td>${fmt(y,4)}</td><td>${fmt(d,4)}</td></tr>`;y=y+h*d;x=Math.round((x+h)*100)/100}
+  rows+=`<tr><td>${n}</td><td>${fmt(x)}</td><td>${fmt(y,4)}</td><td></td></tr>`;
+  return{q:`Brug Eulers metode med skridtlængde <span class=m>h</span> = ${fmt(h)} på <span class=m>y</span>′ = ${F[1]} med <span class=m>y</span>(0) = ${y0}. Bestem en tilnærmet værdi for <span class=m>y</span>(${fmt(x)}) (4 decimaler).`,
+   ans:[num(`y(${fmt(x)}) ≈`,y,6e-4)],
+   hints:['Euler: <span class=m>y</span><sub>n+1</sub> = <span class=m>y</span><sub>n</sub> + <span class=m>h</span>·<span class=m>y</span>′(<span class=m>x</span><sub>n</sub>, <span class=m>y</span><sub>n</sub>), og <span class=m>x</span><sub>n+1</sub> = <span class=m>x</span><sub>n</sub> + <span class=m>h</span>.',`Du skal tage ${n} skridt. Lav en tabel med <span class=m>x</span>, <span class=m>y</span> og <span class=m>y</span>′.`],
+   sol:`<table>${rows}</table>`+P(`<span class=m>y</span>(${fmt(x)}) ≈ ${fmt(y,4)}`)}});
+
+/* 5: Plangeometri og vektorer */
+add('5','Cirklens ligning',()=>{
+  const p=ri(-5,5),q=ri(-5,5),r=ri(1,7),D=-2*p,Ee=-2*q,F=p*p+q*q-r*r;
+  return{q:`En cirkel har ligningen<br><span class=m>x</span>² + <span class=m>y</span>²${S([T(D,'<span class=m>x</span>',''),T(Ee,'<span class=m>y</span>',''),T(F,'','')]).replace(/^(?!−)/,' + ').replace(/^−/,' − ')} = 0.<br>Bestem centrum (<span class=m>a</span>; <span class=m>b</span>) og radius <span class=m>r</span>.`.replace(' +  + ',' + ').replace(' + 0 =',' ='),
+   ans:[num('a =',p),num('b =',q),num('r =',r)],
+   hints:['Omskriv til (<span class=m>x</span> − <span class=m>a</span>)² + (<span class=m>y</span> − <span class=m>b</span>)² = <span class=m>r</span>² ved kvadratkomplettering.','<span class=m>x</span>² + <span class=m>Dx</span> = (<span class=m>x</span> + <span class=m>D</span>/2)² − (<span class=m>D</span>/2)².'],
+   sol:P(`(<span class=m>x</span> − ${par(fmt(p))})² + (<span class=m>y</span> − ${par(fmt(q))})² = ${p*p} + ${q*q} − ${par(fmt(F))} = ${r*r}`)+P(`Centrum (${p}; ${q}), radius ${r}`)}});
+add('5','Afstand og linjer',()=>{
+  if(Math.random()<.5){const a=nz(-4,4),b=nz(-4,4),c=ri(-8,8),x1=ri(-5,5),y1=ri(-5,5),d=Math.abs(a*x1+b*y1+c)/Math.hypot(a,b);
+    return{q:`Bestem afstanden fra punktet <span class=m>P</span>(${x1}; ${y1}) til linjen <span class=m>l</span>: ${S([T(a,'<span class=m>x</span>',''),T(b,'<span class=m>y</span>',''),T(c,'','')])} = 0.`,
+     ans:[num('dist =',d)],
+     hints:['Afstandsformlen: dist(<span class=m>P</span>, <span class=m>l</span>) = |<span class=m>a</span><span class=m>x</span>₁ + <span class=m>b</span><span class=m>y</span>₁ + <span class=m>c</span>| / √(<span class=m>a</span>² + <span class=m>b</span>²).'],
+     sol:P(`dist = |${a}·${par(fmt(x1))} + ${par(fmt(b))}·${par(fmt(y1))} + ${par(fmt(c))}| / √(${a}² + ${b}²) = ${Math.abs(a*x1+b*y1+c)}/√${a*a+b*b} ≈ ${fmt(d)}`)}}
+  const x1=ri(-5,5),y1=ri(-5,5),x2=x1+nz(-6,6),y2=y1+ri(-6,6),m=(y2-y1)/(x2-x1),q=y1-m*x1;
+  return{q:`En linje går gennem <span class=m>A</span>(${x1}; ${y1}) og <span class=m>B</span>(${x2}; ${y2}). Bestem linjens ligning <span class=m>y</span> = <span class=m>ax</span> + <span class=m>b</span> og længden |<span class=m>AB</span>|.`,
+   ans:[num('a =',m),num('b =',q),num('|AB| =',Math.hypot(x2-x1,y2-y1))],
+   hints:['Hældning: (<span class=m>y</span>₂ − <span class=m>y</span>₁)/(<span class=m>x</span>₂ − <span class=m>x</span>₁).','Afstand: √((<span class=m>x</span>₂ − <span class=m>x</span>₁)² + (<span class=m>y</span>₂ − <span class=m>y</span>₁)²).'],
+   sol:P(`<span class=m>a</span> = ${y2-y1}/${x2-x1} ≈ ${fmt(m)}, <span class=m>b</span> = ${y1} − ${fmt(m,4)}·${par(fmt(x1))} ≈ ${fmt(q)}`)+P(`|<span class=m>AB</span>| = √(${x2-x1}² + ${y2-y1}²) ≈ ${fmt(Math.hypot(x2-x1,y2-y1))}`)}});
+add('5','Vektorer i planen',()=>{
+  const a=[nz(-5,5),ri(-5,5)],b=[ri(-5,5),nz(-5,5)],dot=a[0]*b[0]+a[1]*b[1],la=Math.hypot(...a),lb=Math.hypot(...b),v=Math.acos(dot/(la*lb))*R2D;
+  if(Math.random()<.5)return{q:`Givet ${vec('a',a)} og ${vec('b',b)}. Bestem skalarproduktet <b>a</b>·<b>b</b> og vinklen mellem vektorerne (1 decimal).`,
+   ans:[num('a·b =',dot),num('vinkel =',v,0.06)],
+   hints:['<b>a</b>·<b>b</b> = <span class=m>a</span>₁<span class=m>b</span>₁ + <span class=m>a</span>₂<span class=m>b</span>₂.','cos(<span class=m>v</span>) = <b>a</b>·<b>b</b> / (|<b>a</b>|·|<b>b</b>|).'],
+   sol:P(`<b>a</b>·<b>b</b> = ${a[0]}·${par(fmt(b[0]))} + ${par(fmt(a[1]))}·${par(fmt(b[1]))} = ${dot}`)+P(`|<b>a</b>| = √${a[0]**2+a[1]**2}, |<b>b</b>| = √${b[0]**2+b[1]**2}`)+P(`<span class=m>v</span> = cos<sup>−1</sup>(${dot}/(${fmt(la,3)}·${fmt(lb,3)})) ≈ ${fmt(v,1)}°`)};
+  const det=a[0]*b[1]-a[1]*b[0],pl=Math.abs(dot)/lb;
+  return{q:`Givet ${vec('a',a)} og ${vec('b',b)}. Bestem determinanten det(<b>a</b>, <b>b</b>), arealet af trekanten udspændt af <b>a</b> og <b>b</b>, og længden af projektionen af <b>a</b> på <b>b</b>.`,
+   ans:[num('det =',det),num('trekantareal =',Math.abs(det)/2),num('|projektion| =',pl)],
+   hints:['det(<b>a</b>, <b>b</b>) = <span class=m>a</span>₁<span class=m>b</span>₂ − <span class=m>a</span>₂<span class=m>b</span>₁. Parallelogrammets areal er |det|; trekantens er det halve.','|<b>a</b><sub>b</sub>| = |<b>a</b>·<b>b</b>| / |<b>b</b>|.'],
+   sol:P(`det = ${a[0]}·${par(fmt(b[1]))} − ${par(fmt(a[1]))}·${par(fmt(b[0]))} = ${det}, trekant = ${fmt(Math.abs(det)/2)}`)+P(`<b>a</b>·<b>b</b> = ${dot}, |<b>b</b>| = √${b[0]**2+b[1]**2}, |<b>a</b><sub>b</sub>| ≈ ${fmt(pl)}`)}});
+add('5','Parameterfremstilling',()=>{
+  const x0=ri(-5,5),y0=nz(-6,6),r1=nz(-4,4),r2=nz(-4,4),t=-y0/r2,X=x0+r1*t;
+  const x1=ri(-6,6),y1=ri(-6,6),u=nz(-3,3);
+  return{q:`En linje <span class=m>l</span> har parameterfremstillingen<br>(<span class=m>x</span>, <span class=m>y</span>) = (${x0}, ${y0}) + <span class=m>t</span>·(${r1}, ${r2}).<br>Bestem skæringspunktet mellem <span class=m>l</span> og <span class=m>x</span>-aksen, og <span class=m>y</span>-koordinaten til punktet med <span class=m>t</span> = ${u}.`,
+   ans:[num('skæring x =',X),num(`y (t = ${u}) =`,y0+r2*u)],
+   hints:['På <span class=m>x</span>-aksen er <span class=m>y</span> = 0. Løs '+y0+' + '+par(String(r2))+'<span class=m>t</span> = 0.','Indsæt den fundne <span class=m>t</span> i <span class=m>x</span> = '+x0+' + '+par(String(r1))+'<span class=m>t</span>.'],
+   sol:P(`${y0} + ${par(fmt(r2))}<span class=m>t</span> = 0 ⇒ <span class=m>t</span> = ${fmt(t,4)}`)+P(`<span class=m>x</span> = ${x0} + ${par(fmt(r1))}·${par(fmt(t,4))} = ${fmt(X)}`)+P(`<span class=m>t</span> = ${u}: <span class=m>y</span> = ${y0} + ${par(fmt(r2))}·${par(fmt(u))} = ${y0+r2*u}`)}});
+
+/* 6: Sandsynlighed */
+const C=(n,k)=>{let r=1;for(let i=1;i<=k;i++)r=r*(n-k+i)/i;return r};
+const bin=(n,p,k)=>C(n,k)*p**k*(1-p)**(n-k);
+const erf=x=>{const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y};
+const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
+add('6','Binomialfordeling',()=>{
+  const n=ri(10,30),p=pick([0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.75]),k=Math.max(0,Math.min(n,Math.round(n*p)+ri(-2,2)));
+  const v=ri(0,2);
+  if(v===0)return{q:`<span class=m>X</span> er binomialfordelt med <span class=m>n</span> = ${n} og <span class=m>p</span> = ${fmt(p)}. Bestem <span class=m>P</span>(<span class=m>X</span> = ${k}) (4 decimaler).`,
+   ans:[num('P =',bin(n,p,k),6e-4)],
+   hints:['<span class=m>P</span>(<span class=m>X</span> = <span class=m>r</span>) = K(<span class=m>n</span>, <span class=m>r</span>)·<span class=m>p</span><sup><span class=m>r</span></sup>·(1 − <span class=m>p</span>)<sup><span class=m>n</span>−<span class=m>r</span></sup>.'],
+   sol:P(`<span class=m>P</span> = K(${n}, ${k})·${fmt(p)}<sup>${k}</sup>·${fmt(1-p)}<sup>${n-k}</sup> = ${fmt(C(n,k),0)}·… ≈ ${fmt(bin(n,p,k),4)}`)};
+  if(v===1){let s=0;for(let i=0;i<=k;i++)s+=bin(n,p,i);
+    return{q:`<span class=m>X</span> er binomialfordelt med <span class=m>n</span> = ${n} og <span class=m>p</span> = ${fmt(p)}. Bestem <span class=m>P</span>(<span class=m>X</span> ≤ ${k}) (4 decimaler).`,
+     ans:[num('P =',s,6e-4)],
+     hints:['Det er summen <span class=m>P</span>(<span class=m>X</span> = 0) + … + <span class=m>P</span>(<span class=m>X</span> = '+k+').','I dit CAS-værktøj: binomCdf('+n+', '+fmt(p)+', 0, '+k+') eller tilsvarende.'],
+     sol:P(`<span class=m>P</span>(<span class=m>X</span> ≤ ${k}) ≈ ${fmt(s,4)}`)}}
+  const mu=n*p,sd=Math.sqrt(n*p*(1-p));
+  return{q:`<span class=m>X</span> er binomialfordelt med <span class=m>n</span> = ${n} og <span class=m>p</span> = ${fmt(p)}. Bestem middelværdi og spredning.`,
+   ans:[num('μ =',mu),num('σ =',sd)],
+   hints:['μ = <span class=m>n</span>·<span class=m>p</span>','σ = √(<span class=m>n</span>·<span class=m>p</span>·(1 − <span class=m>p</span>))'],
+   sol:P(`μ = ${n}·${fmt(p)} = ${fmt(mu)}`)+P(`σ = √(${n}·${fmt(p)}·${fmt(1-p)}) ≈ ${fmt(sd)}`)}});
+add('6','Normalfordeling',()=>{
+  const [mu,sd]=pick([[100,15],[50,8],[170,7],[20,2.5],[500,40],[75,10]]),v=ri(0,2);
+  if(v===0){const x=Math.round(mu+sd*(ri(-20,20)/10));const pr=Phi((x-mu)/sd);
+    return{q:`<span class=m>X</span> er normalfordelt med μ = ${fmt(mu)} og σ = ${fmt(sd)}. Bestem <span class=m>P</span>(<span class=m>X</span> ≤ ${x}) (3 decimaler).`,
+     ans:[num('P =',pr,0.0025)],
+     hints:['Brug normCdf eller standardiser: <span class=m>z</span> = (<span class=m>x</span> − μ)/σ.',`<span class=m>z</span> = (${x} − ${fmt(mu)})/${fmt(sd)} = ${fmt((x-mu)/sd,3)}.`],
+     sol:P(`<span class=m>P</span>(<span class=m>X</span> ≤ ${x}) = Φ(${fmt((x-mu)/sd,3)}) ≈ ${fmt(pr,3)}`)}}
+  if(v===1){const a=Math.round(mu-sd*ri(3,15)/10),b=Math.round(mu+sd*ri(3,15)/10),pr=Phi((b-mu)/sd)-Phi((a-mu)/sd);
+    return{q:`<span class=m>X</span> er normalfordelt med μ = ${fmt(mu)} og σ = ${fmt(sd)}. Bestem <span class=m>P</span>(${a} ≤ <span class=m>X</span> ≤ ${b}) (3 decimaler).`,
+     ans:[num('P =',pr,0.0025)],
+     hints:['<span class=m>P</span>(<span class=m>a</span> ≤ <span class=m>X</span> ≤ <span class=m>b</span>) = <span class=m>P</span>(<span class=m>X</span> ≤ <span class=m>b</span>) − <span class=m>P</span>(<span class=m>X</span> ≤ <span class=m>a</span>).','Tommelfinger: ca. 68 % ligger inden for μ ± σ, ca. 95 % inden for μ ± 2σ.'],
+     sol:P(`Φ(${fmt((b-mu)/sd,3)}) − Φ(${fmt((a-mu)/sd,3)}) ≈ ${fmt(Phi((b-mu)/sd),4)} − ${fmt(Phi((a-mu)/sd),4)} = ${fmt(pr,3)}`)}}
+  const q=pick([0.9,0.95,0.1,0.75,0.25,0.05]);let lo=-6,hi=6;for(let i=0;i<60;i++){const m=(lo+hi)/2;Phi(m)<q?lo=m:hi=m}const x=mu+sd*lo;
+  return{q:`<span class=m>X</span> er normalfordelt med μ = ${fmt(mu)} og σ = ${fmt(sd)}. Bestem tallet <span class=m>x</span>, så <span class=m>P</span>(<span class=m>X</span> ≤ <span class=m>x</span>) = ${fmt(q)}.`,
+   ans:[num('x =',x,Math.max(0.02,sd*0.006))],
+   hints:['Det er en fraktil. I CAS: invNorm('+fmt(q)+', '+fmt(mu)+', '+fmt(sd)+').',`Standardiseret: find <span class=m>z</span> med Φ(<span class=m>z</span>) = ${fmt(q)}, og brug <span class=m>x</span> = μ + <span class=m>z</span>·σ.`],
+   sol:P(`<span class=m>z</span> ≈ ${fmt(lo,4)}, <span class=m>x</span> = ${fmt(mu)} + ${par(fmt(lo,4))}·${fmt(sd)} ≈ ${fmt(x)}`)}});
+
+/* 7: Vektorer i rummet */
+add('7','Vektorer i rummet',()=>{
+  const r3=()=>[ri(-4,4),ri(-4,4),nz(-4,4)],a=r3(),b=r3(),v=ri(0,2);
+  if(v===0){const dot=a[0]*b[0]+a[1]*b[1]+a[2]*b[2],la=Math.hypot(...a),lb=Math.hypot(...b),ang=Math.acos(dot/(la*lb))*R2D;
+    return{q:`Givet ${vec('a',a)} og ${vec('b',b)}. Bestem <b>a</b>·<b>b</b> og vinklen mellem vektorerne (1 decimal).`,
+     ans:[num('a·b =',dot),num('vinkel =',ang,0.06)],
+     hints:['<b>a</b>·<b>b</b> = <span class=m>a</span>₁<span class=m>b</span>₁ + <span class=m>a</span>₂<span class=m>b</span>₂ + <span class=m>a</span>₃<span class=m>b</span>₃.','cos(<span class=m>v</span>) = <b>a</b>·<b>b</b> / (|<b>a</b>|·|<b>b</b>|).'],
+     sol:P(`<b>a</b>·<b>b</b> = ${dot}, |<b>a</b>| = √${la*la|0}, |<b>b</b>| = √${Math.round(lb*lb)}`)+P(`<span class=m>v</span> = cos<sup>−1</sup>(${dot}/(${fmt(la,3)}·${fmt(lb,3)})) ≈ ${fmt(ang,1)}°`)}}
+  if(v===1){const c=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    return{q:`Givet ${vec('a',a)} og ${vec('b',b)}. Bestem krydsproduktet <b>a</b> × <b>b</b> og arealet af parallelogrammet udspændt af <b>a</b> og <b>b</b>.`,
+     ans:[num('1. koordinat =',c[0]),num('2. koordinat =',c[1]),num('3. koordinat =',c[2]),num('areal =',Math.hypot(...c))],
+     hints:['<b>a</b> × <b>b</b> = (<span class=m>a</span>₂<span class=m>b</span>₃ − <span class=m>a</span>₃<span class=m>b</span>₂ ; <span class=m>a</span>₃<span class=m>b</span>₁ − <span class=m>a</span>₁<span class=m>b</span>₃ ; <span class=m>a</span>₁<span class=m>b</span>₂ − <span class=m>a</span>₂<span class=m>b</span>₁).','Arealet er længden |<b>a</b> × <b>b</b>|.'],
+     sol:P(`<b>a</b> × <b>b</b> = (${c.join('; ').replace(/-/g,'−')})`)+P(`Areal = √(${c.map(v=>v*v).join(' + ')}) ≈ ${fmt(Math.hypot(...c))}`)}}
+  const n=[nz(-4,4),ri(-4,4),nz(-4,4)],d=ri(-8,8),Pp=[ri(-5,5),ri(-5,5),ri(-5,5)],top=Math.abs(n[0]*Pp[0]+n[1]*Pp[1]+n[2]*Pp[2]+d),dist=top/Math.hypot(...n);
+  return{q:`Bestem afstanden fra punktet <span class=m>P</span>(${Pp.join('; ')}) til planen α: ${S([T(n[0],'<span class=m>x</span>',''),T(n[1],'<span class=m>y</span>',''),T(n[2],'<span class=m>z</span>',''),T(d,'','')])} = 0.`.replace(/-/g,'−'),
+   ans:[num('dist =',dist)],
+   hints:['dist(<span class=m>P</span>, α) = |<span class=m>a</span><span class=m>x</span>₁ + <span class=m>b</span><span class=m>y</span>₁ + <span class=m>c</span><span class=m>z</span>₁ + <span class=m>d</span>| / √(<span class=m>a</span>² + <span class=m>b</span>² + <span class=m>c</span>²).'],
+   sol:P(`dist = ${top}/√${n[0]**2+n[1]**2+n[2]**2} ≈ ${fmt(dist)}`)}});
+
+/* ---------- tilstand og UI ---------- */
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('mata-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mata-'+k,JSON.stringify(v))}catch(e){}}};
+let chosen=store.get('mods',['1','2','3','4']),solved=store.get('solved',0),tried=store.get('tried',0);
+let cur=null,lastName='',hintN=0,inputs=[],lastInput=null,counted=false;
+
+function renderTopics(){
+  $('tlist').innerHTML=MODS.map(([k,n])=>`<label><input type="checkbox" value="${k}" ${chosen.includes(k)?'checked':''}> ${n}</label>`).join('');
+}
+$('btnTopics').onclick=()=>{const t=$('topics');t.hidden=!t.hidden;$('btnTopics').setAttribute('aria-expanded',String(!t.hidden));if(!t.hidden)renderTopics()};
+$('tlist').addEventListener('change',()=>{chosen=[...$('tlist').querySelectorAll('input:checked')].map(i=>i.value);if(!chosen.length)chosen=['1'];store.set('mods',chosen)});
+$('tclose').onclick=()=>{$('topics').hidden=true;$('btnTopics').setAttribute('aria-expanded','false');newProblem()};
+
+function showCount(){$('count').textContent=`${solved} løst`}
+
+function newProblem(){
+  const pool=G.filter(g=>chosen.includes(g.mod));
+  let g;do g=pick(pool);while(pool.length>1&&g.name===lastName);lastName=g.name;
+  let p;for(let i=0;i<20;i++){try{p=g.fn();if(p.ans.every(a=>a.kind!=='num'||isFinite(a.v)))break}catch(e){}}
+  cur=p;hintN=0;counted=false;
+  const mod=MODS.find(m=>m[0]===g.mod)[1].replace(/ \(.*/,'');
+  $('tag').textContent=`Modul ${g.mod} · ${mod} · ${g.name}`;
+  $('q').innerHTML=p.q;
+  $('ans').innerHTML=p.ans.map((a,i)=>`<div class="row"><label for="in${i}">${a.label.replace(/([a-zA-Z])(?=[^a-zA-Z]|$)/g,'<i>$1</i>')}</label><input id="in${i}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="mk" id="mk${i}"></span></div>`).join('');
+  inputs=p.ans.map((a,i)=>$('in'+i));lastInput=inputs[0];
+  inputs.forEach(inp=>{inp.addEventListener('focus',()=>lastInput=inp);inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}})});
+  const hasX=p.ans.some(a=>a.kind!=='num');
+  $('keys').innerHTML=(hasX?['x','^','(',')','e^(','ln(','√(','sin(','cos(','/']:['(',')','^','√(','ln(','e','π','/']).map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('');
+  $('fb').innerHTML='';$('help').innerHTML='';
+  $('bHint').textContent='Hjælp';
+  clearPad();window.scrollTo(0,0);
+}
+$('keys').addEventListener('pointerdown',e=>e.preventDefault());
+$('keys').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k||!lastInput)return;
+  const i=lastInput.selectionStart??lastInput.value.length,j=lastInput.selectionEnd??i;
+  lastInput.value=lastInput.value.slice(0,i)+k+lastInput.value.slice(j);lastInput.setSelectionRange(i+k.length,i+k.length);lastInput.focus()});
+
+function judge(a,txt){
+  if(!txt.trim())return null;
+  let f;try{f=compile(clean(txt))}catch(e){return 'parse'}
+  if(a.kind==='num'){const u=f(NaN);if(!isFinite(u))return 'parse';const tol=a.tol??Math.max(0.011,Math.abs(a.v)*0.003);return Math.abs(u-a.v)<=tol}
+  const g=compile(a.v),xs=[0.6,1.1,1.7,2.3,2.9];
+  for(const x of xs){let u=f(x),w=g(x);if(a.kind==='anti'){u-=f(1.4);w-=g(1.4)}
+    if(!isFinite(w))continue;if(!isFinite(u))return false;if(Math.abs(u-w)>1e-6*Math.max(1,Math.abs(w)))return false}
+  return true}
+function check(){
+  if(!cur)return;let ok=0,bad=0,empty=0,parse=0;
+  cur.ans.forEach((a,i)=>{const r=judge(a,inputs[i].value);const mk=$('mk'+i);
+    if(r===true){ok++;mk.textContent='✓'}else if(r===null){empty++;mk.textContent=''}else if(r==='parse'){parse++;mk.textContent='?'}else{bad++;mk.textContent='✗'}});
+  const n=cur.ans.length;let msg;
+  if(ok===n){msg='<div class=fb>Rigtigt! ✓</div>';if(!counted){solved++;store.set('solved',solved);counted=true;showCount()}}
+  else if(parse)msg='<div class=fb>Jeg kan ikke læse et af svarene (?).</div><p class=small>Brug fx 2,5 eller 3x^2-4 eller e^(2x). Komma og punktum virker begge som decimaltegn.</p>';
+  else if(empty===n)msg='<div class=fb>Skriv et svar først.</div>';
+  else msg=`<div class=fb>${ok?`${ok} af ${n} rigtige.`:'Ikke helt.'}</div><p class=small>${cur.ans.some(a=>a.kind==='num')?'Tallene tjekkes med lidt tolerance for afrunding. ':''}Prøv igen, eller tryk Hjælp.</p>`;
+  $('fb').innerHTML=msg}
+$('bCheck').onclick=check;
+$('bHint').onclick=()=>{if(!cur)return;
+  if(hintN<cur.hints.length){hintN++;$('help').innerHTML='<h3>Hjælp</h3>'+cur.hints.slice(0,hintN).map((h,i)=>P(`${i+1}. ${h}`)).join('')}
+  $('bHint').textContent=hintN<cur.hints.length?'Mere hjælp':'Hjælp';
+  if(hintN>=cur.hints.length&&!$('help').innerHTML.includes('Ikke mere'))$('help').innerHTML+='<p class=small>Ikke mere hjælp — tryk Løsning for hele udregningen.</p>'};
+$('bSol').onclick=()=>{if(!cur)return;$('help').innerHTML='<h3>Løsning</h3>'+cur.sol};
+$('bNew').onclick=newProblem;
+
+/* ---------- kladdefelt ---------- */
+const cv=$('pad'),ctx=cv.getContext('2d');let strokes=[],curS=null,mode='pen',padH=Math.max(480,Math.round(window.innerHeight*0.75)),penOnly=store.get('penOnly',false);
+function inkColor(){return getComputedStyle(document.body).color}
+function size(){const dpr=window.devicePixelRatio||1,w=cv.parentElement.clientWidth;cv.style.height=padH+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(padH*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);redraw()}
+function drawStroke(s){ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=inkColor();ctx.beginPath();const p=s[0];ctx.moveTo(p[0],p[1]);if(s.length===1)ctx.lineTo(p[0]+0.1,p[1]);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()}
+function redraw(){ctx.clearRect(0,0,cv.width,cv.height);strokes.forEach(drawStroke)}
+function clearPad(){strokes=[];redraw()}
+const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function eraseAt(p){const n=strokes.length;strokes=strokes.filter(s=>!s.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<14));if(strokes.length!==n)redraw()}
+cv.addEventListener('pointerdown',e=>{if(penOnly&&e.pointerType==='touch')return;e.preventDefault();cv.setPointerCapture(e.pointerId);const p=pos(e);
+  const erasing=mode==='erase'||e.button===5||(e.buttons&32);
+  if(erasing){curS='erase';eraseAt(p)}else{curS=[p];strokes.push(curS);drawStroke(curS)}});
+cv.addEventListener('pointermove',e=>{if(!curS)return;e.preventDefault();
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  for(const ev of (evs.length?evs:[e])){const p=pos(ev);if(curS==='erase')eraseAt(p);else{const l=curS[curS.length-1];curS.push(p);ctx.beginPath();ctx.lineWidth=2.4;ctx.lineCap='round';ctx.strokeStyle=inkColor();ctx.moveTo(l[0],l[1]);ctx.lineTo(p[0],p[1]);ctx.stroke()}}});
+const end=()=>{curS=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+const setMode=m=>{mode=m;$('tPen').classList.toggle('on',m==='pen');$('tErase').classList.toggle('on',m==='erase')};
+$('tPen').onclick=()=>setMode('pen');$('tErase').onclick=()=>setMode('erase');
+$('tUndo').onclick=()=>{strokes.pop();redraw()};
+$('tClear').onclick=clearPad;
+$('tMore').onclick=()=>{padH+=400;size()};
+$('penOnly').checked=penOnly;cv.classList.toggle('pan',penOnly);
+$('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly);cv.classList.toggle('pan',penOnly)};
+let lastW=0;const ro=new ResizeObserver(()=>{const w=cv.parentElement.clientWidth;if(w!==lastW){lastW=w;size()}});ro.observe(cv.parentElement);
+new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+showCount();newProblem();size();
+window.__test={G,compile,judge};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
