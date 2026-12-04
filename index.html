@@ -36,7 +36,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .row label{flex:0 0 auto;max-width:45%;font-family:Georgia,serif;font-size:17px}
 .row input{flex:1;font:18px Georgia,serif;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:6px;padding:8px;min-height:44px;width:100%}
 .row .mk{flex:0 0 28px;font-size:22px;text-align:center;font-weight:700}
-.keys{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#stick{position:sticky;top:0;z-index:5;background:var(--bg);padding:2px 0}
+#stick.stuck{border-bottom:2px solid var(--ink);padding-bottom:6px}
+#stick .ans{margin:4px 0}
+#place{scroll-margin-top:200px}
+.keys{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:6px 0;scrollbar-width:none}
+.keys button{flex:none}
 .keys button{min-width:44px;padding:4px 8px;font-family:Georgia,serif}
 .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:10px 0}
 .acts button{padding:6px 2px;font-size:15px}
@@ -94,8 +99,11 @@ canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user
 
 <div class="tag" id="tag"></div>
 <div class="q" id="q">Indlæser …</div>
+<div id="sent"></div>
+<div id="stick">
 <div class="ans" id="ans"></div>
 <div class="keys" id="keys"></div>
+</div>
 <div class="acts">
   <button class="pri" id="bCheck">Tjek</button>
   <button id="bHint">Hjælp</button>
@@ -803,6 +811,7 @@ function stamp(x,p){
   img.onload=redraw;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
   items.push(it);redraw()}
 
+new IntersectionObserver(([e])=>$('stick').classList.toggle('stuck',!e.isIntersecting)).observe($('sent'));
 renderFs();showCount();newProblem();size();
 window.__test={G,compile,judge,FLAT,stamp,WHY};
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
