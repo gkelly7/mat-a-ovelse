@@ -16,7 +16,7 @@ class RPN35 {
 
     ; ---- calculator state
     static stack := [0.0, 0.0, 0.0, 0.0]      ; [x, y, z, t]
-    static lastX := 0.0, lift := true, angle := "DEG", dmode := "FIX", dn := 4, radix := "."
+    static lastX := 0.0, lift := true, angle := "DEG", dmode := "FIX", dn := 4, radix := ".", frac := false, maxDen := 4095
     static regs := Map()
     static entry := "", prefix := "", message := ""
 
@@ -252,7 +252,7 @@ ENTRY                          SCIENTIFIC   (Shift = inverse)
   Bksp      <- / CLx             p  e       pi    e
   Esc       CLx / cancel         k          constants: Up/Down (or k),
   Del       CLEAR menu                      Enter to use
-                               STACK
+  1.2.3     fraction 1 2/3     STACK
                                  x          x<>y
 ARITHMETIC                       r  Down    R-down
   + - * /   y op x               R  Up      R-up
@@ -265,6 +265,8 @@ ARITHMETIC                       r  Down    R-down
   |         ABS                MODES
                                  f          DISPLAY 1FIX 2SCI 3ENG 4ALL
                                             5 = . decimals  6 = , decimals
+                                 F          fractions on/off (Shift+f)
+                                            ▲/▼ true value a bit higher/lower
 WINDOW                           d          MODE 1DEG 2RAD 3GRD
   Ctrl+C / Ctrl+V   copy x / paste into x
   Ctrl+ / Ctrl-     bigger / smaller text
@@ -289,6 +291,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         this.dmode := (m = "SCI" || m = "ENG" || m = "ALL") ? m : "FIX"
         try this.dn := Min(11, Max(0, Integer(IniRead(f, "State", "DispDigits", "4"))))
         this.radix := IniRead(f, "State", "Radix", ".") = "," ? "," : "."
+        this.frac := IniRead(f, "State", "Fractions", "0") = "1"
         this.regs := Map()
         for item in StrSplit(IniRead(f, "State", "Regs", ""), "|")
             if RegExMatch(item, "^([A-Z]):(.+)$", &mm)
@@ -326,6 +329,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             IniWrite(this.dmode, f, "State", "DispMode")
             IniWrite(this.dn, f, "State", "DispDigits")
             IniWrite(this.radix, f, "State", "Radix")
+            IniWrite(this.frac ? 1 : 0, f, "State", "Fractions")
             r := ""
             for k, v in this.regs
                 r .= (r = "" ? "" : "|") k ":" Format("{:.17g}", v)
@@ -516,7 +520,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         s := Format("{:." n "f}", v)
         if (Abs(Float(s)) >= 1.0e12)
             return this.FmtSci(v, n)
-        return this.WithSep(s) (n = 0 ? "." : "")
+        return this.WithSep(s) . (n = 0 ? "." : "")
     }
 
     static FmtAll(v) {
@@ -535,7 +539,50 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
 
     static Fmt(v) => this.Rdx(this.FmtRaw(v))
 
+    ; Best fraction n/d (d <= maxDen) for 0 <= x < 1 (continued fractions)
+    static BestRat(x, maxDen, &n, &d) {
+        h0 := 0, h1 := 1, k0 := 1, k1 := 0, f := x
+        Loop 64 {
+            a := Floor(f)
+            h2 := a * h1 + h0, k2 := a * k1 + k0
+            if (k2 > maxDen) {
+                t := (maxDen - k0) // k1
+                hs := t * h1 + h0, ks := t * k1 + k0
+                if (Abs(x - hs / ks) < Abs(x - h1 / k1))
+                    h1 := hs, k1 := ks
+                break
+            }
+            h0 := h1, h1 := h2, k0 := k1, k1 := k2
+            r := f - a
+            if (r < 0.000000000001)
+                break
+            f := 1 / r
+        }
+        n := h1, d := k1
+    }
+
+    ; "1 2/3", "4/5", "-2", with ▲ / ▼ when the true value is a bit higher / lower
+    static FmtFrac(v) {
+        neg := v < 0
+        a := Abs(v)
+        w := Floor(a)
+        this.BestRat(a - w, this.maxDen, &n, &d)
+        if (n >= d)
+            w += 1, n := 0, d := 1
+        shown := (neg ? -1 : 1) * (w + n / d)
+        s := (w ? this.SepInt(String(w)) : "") . ((w && n) ? " " : "") . (n ? n "/" d : "")
+        if (s = "")
+            s := "0"
+        else if neg
+            s := "-" s
+        if (this.R12(shown) != this.R12(v))
+            s .= v > shown ? " ▲" : " ▼"
+        return s
+    }
+
     static FmtRaw(v) {
+        if (this.frac && Abs(v) < 100000)
+            return this.FmtFrac(v)
         switch this.dmode {
             case "ALL": return this.FmtAll(v)
             case "SCI": return this.FmtSci(v, this.dn)
@@ -546,6 +593,10 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
 
     static EntryString() {
         e := this.entry
+        if e.frac {
+            w := (e.fw != "" && !RegExMatch(e.fw, "^0+$")) ? this.SepInt(e.fw) " " : ""
+            return this.Rdx((e.neg ? "-" : "") w e.fn "/" e.fd) "_"
+        }
         mant := e.mant != "" ? e.mant : (e.hasExp ? "1" : "")
         s := (e.neg ? "-" : "") this.WithSep(mant)
         if e.hasExp
@@ -599,6 +650,17 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             return
         e := this.entry
         this.entry := ""
+        if e.frac {                         ; a b/c typed with two decimal points
+            den := e.fd = "" ? 0 : Integer(e.fd)
+            if (den = 0) {
+                this.stack[1] := 0.0
+                this.lift := false
+                this.Fail("INVALID DATA")
+            }
+            v := (e.fw = "" ? 0 : Integer(e.fw)) + (e.fn = "" ? 0 : Integer(e.fn)) / den
+            this.stack[1] := this.R12(e.neg ? -v : v)
+            return
+        }
         ex := ""
         if e.hasExp
             ex := (e.expNeg ? "-" : "") . (e.exp != "" ? e.exp : "0")
@@ -767,7 +829,8 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         else
             this.stack[1] := 0.0
         this.lift := true
-        this.entry := {neg: false, mant: "", exp: "", hasExp: false, expNeg: false}
+        this.entry := {neg: false, mant: "", exp: "", hasExp: false, expNeg: false,
+            frac: false, fw: "", fn: "", fd: ""}
     }
 
     static SigDigits(m) => StrLen(LTrim(StrReplace(m, "."), "0"))
@@ -780,6 +843,11 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
                 e.exp := (this.Same(e.exp, "0") ? "" : e.exp) d
             return
         }
+        if e.frac {
+            if (StrLen(e.fw e.fn e.fd) < 12)
+                e.fd .= d
+            return
+        }
         if this.Same(e.mant, "0")
             e.mant := d
         else if (this.SigDigits(e.mant) < 12 || (d = "0" && !RegExMatch(e.mant, "[1-9]")))
@@ -789,15 +857,22 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
     static Point() {
         this.StartEntry()
         e := this.entry
-        if (e.hasExp || InStr(e.mant, "."))
+        if (e.hasExp || e.frac)
             return
+        if (p := InStr(e.mant, ".")) {      ; second point: whole.numerator.denominator
+            e.fw := SubStr(e.mant, 1, p - 1)
+            e.fn := SubStr(e.mant, p + 1)
+            e.fd := ""
+            e.frac := true
+            return
+        }
         e.mant := (e.mant = "" ? "0" : e.mant) "."
     }
 
     static Eex() {
         this.StartEntry()
         e := this.entry
-        if e.hasExp
+        if (e.hasExp || e.frac)
             return
         if (e.mant = "")
             e.mant := "1"
@@ -824,6 +899,15 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             return
         }
         e := this.entry
+        if e.frac {
+            if (e.fd != "")
+                e.fd := SubStr(e.fd, 1, -1)
+            else {
+                e.frac := false
+                e.mant := e.fw "." e.fn
+            }
+            return
+        }
         if e.hasExp {
             if (e.exp != "")
                 e.exp := SubStr(e.exp, 1, -1)
@@ -870,6 +954,8 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
                 this.Value(this.R12(2.718281828459045))
             case "E":
                 this.Eex()
+            case "F":
+                this.frac := !this.frac
             case "k", "K":
                 this.Finalize()
                 this.prefix := {type: "CONST", i: 1}

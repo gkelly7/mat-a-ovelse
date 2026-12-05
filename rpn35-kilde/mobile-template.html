@@ -198,6 +198,9 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
     ["Decimal mark", 2, false, [
       ["1,234.5", () => { st.radix = "."; }, () => st.radix !== ","],
       ["1.234,5", () => { st.radix = ","; }, () => st.radix === ","]]],
+    ["Show numbers as", 2, false, [
+      ["Decimals", () => { st.frac = false; }, () => !st.frac],
+      ["Fractions", () => { st.frac = true; }, () => !!st.frac]]],
     ["Clear", 3, false, [
       ["x", () => { press("Delete"); press("1"); }, null],
       ["VARS", () => { press("Delete"); press("2"); }, null, true],

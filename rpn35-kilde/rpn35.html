@@ -85,7 +85,8 @@
   <h2>Keyboard map &nbsp;<span style="color:#888;font-weight:normal">(Shift = the shifted/inverse function. Press ? or Esc to close)</span></h2>
   <div class="cols">
     <div class="grp"><b>Entry</b>
-      <kbd>0-9</kbd><kbd>.</kbd> digits<br>
+      <kbd>0-9</kbd><kbd>.</kbd> digits; two points = fraction: <kbd>1.2.3</kbd> is 1 2/3, <kbd>.4.5</kbd> is 4/5<br>
+      <kbd>F</kbd> (Shift+f) show fractions on/off (▲/▼ = true value a bit higher/lower)<br>
       <kbd>Enter</kbd> ENTER<br>
       <kbd>E</kbd> EEX (exponent, Shift+e)<br>
       <kbd>n</kbd> +/− (CHS)<br>
@@ -145,6 +146,7 @@ let st = {
   angle: "DEG",             // DEG | RAD | GRAD
   disp: { mode: "FIX", n: 4 },
   radix: ".",               // "." -> 1,234.5   "," -> 1.234,5
+  frac: false,              // show numbers as fractions (FDISP)
   regs: {}
 };
 let entry = null;           // { neg, mant, exp (null|string), expNeg }
@@ -187,6 +189,13 @@ function finalize() {
   if (!entry) return;
   const e = entry;
   entry = null;
+  if (e.frac) {                       // a b/c typed with two decimal points
+    const den = +(e.fd || 0);
+    if (!den) { st.stack[0] = 0; st.lift = false; fail("INVALID DATA"); }
+    const v = (+(e.fw || 0)) + (+(e.fn || 0)) / den;
+    st.stack[0] = r12(e.neg ? -v : v);
+    return;
+  }
   const s = (e.neg ? "-" : "") + (e.mant || "0") +
             (e.exp !== null ? "e" + (e.expNeg ? "-" : "") + (e.exp || "0") : "");
   let v = parseFloat(s);
@@ -336,7 +345,40 @@ function fmtAll(v) {
 function rdx(s) {
   return st.radix === "," ? s.replace(/[.,]/g, (c) => (c === "." ? "," : ".")) : s;
 }
+// best fraction p/q (q <= maxDen) for 0 <= x < 1, continued fractions
+function bestRational(x, maxDen) {
+  let h0 = 0, h1 = 1, k0 = 1, k1 = 0, f = x;
+  for (let i = 0; i < 64; i++) {
+    const a = Math.floor(f);
+    const h2 = a * h1 + h0, k2 = a * k1 + k0;
+    if (k2 > maxDen) {
+      const t = Math.floor((maxDen - k0) / k1);
+      const hs = t * h1 + h0, ks = t * k1 + k0;
+      if (Math.abs(x - hs / ks) < Math.abs(x - h1 / k1)) { h1 = hs; k1 = ks; }
+      break;
+    }
+    h0 = h1; h1 = h2; k0 = k1; k1 = k2;
+    const r = f - a;
+    if (r < 1e-12) break;
+    f = 1 / r;
+  }
+  return [h1, k1];
+}
+const MAX_DEN = 4095;
+function fmtFrac(v) {
+  const neg = v < 0, a = Math.abs(v);
+  let w = Math.floor(a);
+  let [n, d] = bestRational(a - w, MAX_DEN);
+  if (n >= d) { w += 1; n = 0; d = 1; }
+  const shown = (neg ? -1 : 1) * (w + n / d);
+  let s = (w ? sep(String(w)) : "") + (w && n ? " " : "") + (n ? n + "/" + d : "");
+  if (!s) s = "0";
+  else if (neg) s = "-" + s;
+  if (r12(shown) !== r12(v)) s += v > shown ? " \u25b2" : " \u25bc";
+  return s;
+}
 function fmtRaw(v) {
+  if (st.frac && Math.abs(v) < 1e5) return fmtFrac(v);
   const { mode, n } = st.disp;
   if (mode === "ALL") return fmtAll(v);
   if (mode === "SCI") return fmtSci(v, n);
@@ -363,6 +405,10 @@ function parseLoose(text) {
 }
 function entryString() {
   const e = entry;
+  if (e.frac) {
+    const w = e.fw && !/^0+$/.test(e.fw) ? sep(e.fw) + " " : "";
+    return rdx((e.neg ? "-" : "") + w + e.fn + "/" + e.fd) + "_";
+  }
   let mant = e.mant || (e.exp !== null ? "1" : "");
   let s = (e.neg ? "-" : "") + withSep(mant);
   if (e.exp !== null) s += E + (e.expNeg ? "-" : "") + e.exp;
@@ -459,17 +505,26 @@ function digit(d) {
     if (entry.exp.length < 3) entry.exp = (entry.exp === "0" ? "" : entry.exp) + d;
     return;
   }
+  if (entry.frac) {
+    if ((entry.fw + entry.fn + entry.fd).length < 12) entry.fd += d;
+    return;
+  }
   if (entry.mant === "0") entry.mant = d;
   else if (sigDigits(entry.mant) < 12 || (d === "0" && !/[1-9]/.test(entry.mant))) entry.mant += d;
 }
 function point() {
   startEntry();
-  if (entry.exp !== null || entry.mant.includes(".")) return;
+  if (entry.exp !== null || entry.frac) return;
+  if (entry.mant.includes(".")) {     // second point: whole.numerator.denominator
+    const [w, n] = entry.mant.split(".");
+    Object.assign(entry, { frac: true, fw: w, fn: n, fd: "" });
+    return;
+  }
   entry.mant = (entry.mant || "0") + ".";
 }
 function eex() {
   startEntry();
-  if (entry.exp !== null) return;
+  if (entry.exp !== null || entry.frac) return;
   if (!entry.mant) entry.mant = "1";
   entry.exp = "";
 }
@@ -483,6 +538,11 @@ function chs() {
 }
 function backspace() {
   if (!entry) { clx(); return; }
+  if (entry.frac) {
+    if (entry.fd) entry.fd = entry.fd.slice(0, -1);
+    else { entry.frac = false; entry.mant = entry.fw + "." + entry.fn; }
+    return;
+  }
   if (entry.exp !== null) {
     if (entry.exp.length) entry.exp = entry.exp.slice(0, -1);
     else if (entry.expNeg) entry.expNeg = false;
@@ -543,6 +603,7 @@ const KEYS = {
   "E": () => eex(),
   "k": () => { finalize(); prefix = { type: "CONST", i: 0 }; },
   "K": () => KEYS.k(),
+  "F": () => { st.frac = !st.frac; },
   ".": () => point(),
   ",": () => point(),
   "Backspace": () => backspace(),
