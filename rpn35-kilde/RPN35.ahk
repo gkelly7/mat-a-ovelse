@@ -12,11 +12,11 @@
 class RPN35 {
     ; ---- appearance (can also be changed in the [Window] section of the ini)
     static fontName := "Consolas", fontSize := 14, fg := "CCCCCC", bg := "0C0C0C"
-    static alwaysOnTop := 0, copyDecimal := "auto"
+    static alwaysOnTop := 0, copyDecimal := "radix"
 
     ; ---- calculator state
     static stack := [0.0, 0.0, 0.0, 0.0]      ; [x, y, z, t]
-    static lastX := 0.0, lift := true, angle := "DEG", dmode := "FIX", dn := 4
+    static lastX := 0.0, lift := true, angle := "DEG", dmode := "FIX", dn := 4, radix := "."
     static regs := Map()
     static entry := "", prefix := "", message := ""
 
@@ -56,7 +56,7 @@ class RPN35 {
         ["atm", "std. atmosphere Pa", 101325.0],
         ["T0", "0 °C in K", 273.15]
     ]
-    static MENUS := Map("DISPLAY", "1FIX 2SCI 3ENG 4ALL", "MODE", "1DEG 2RAD 3GRD", "CLEAR", "1x 2VARS 3ALL")
+    static MENUS := Map("DISPLAY", "1FIX 2SCI 3ENG 4ALL 5. 6,", "MODE", "1DEG 2RAD 3GRD", "CLEAR", "1x 2VARS 3ALL")
 
     ; ======================================================================
     ;  Public API
@@ -264,6 +264,7 @@ ARITHMETIC                       r  Down    R-down
   !         x!
   |         ABS                MODES
                                  f          DISPLAY 1FIX 2SCI 3ENG 4ALL
+                                            5 = . decimals  6 = , decimals
 WINDOW                           d          MODE 1DEG 2RAD 3GRD
   Ctrl+C / Ctrl+V   copy x / paste into x
   Ctrl+ / Ctrl-     bigger / smaller text
@@ -287,6 +288,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         m := StrUpper(IniRead(f, "State", "DispMode", "FIX"))
         this.dmode := (m = "SCI" || m = "ENG" || m = "ALL") ? m : "FIX"
         try this.dn := Min(11, Max(0, Integer(IniRead(f, "State", "DispDigits", "4"))))
+        this.radix := IniRead(f, "State", "Radix", ".") = "," ? "," : "."
         this.regs := Map()
         for item in StrSplit(IniRead(f, "State", "Regs", ""), "|")
             if RegExMatch(item, "^([A-Z]):(.+)$", &mm)
@@ -297,7 +299,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         this.fg := IniRead(f, "Window", "TextColor", this.fg)
         this.bg := IniRead(f, "Window", "BackColor", this.bg)
         try this.alwaysOnTop := Integer(IniRead(f, "Window", "AlwaysOnTop", "0"))
-        this.copyDecimal := IniRead(f, "Window", "CopyDecimal", "auto")
+        this.copyDecimal := IniRead(f, "Window", "CopyDecimal", "radix")
         x := IniRead(f, "Window", "X", ""), y := IniRead(f, "Window", "Y", "")
         if (IsInteger(x) && IsInteger(y))
             this.winX := Integer(x), this.winY := Integer(y)
@@ -323,6 +325,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             IniWrite(this.angle, f, "State", "Angle")
             IniWrite(this.dmode, f, "State", "DispMode")
             IniWrite(this.dn, f, "State", "DispDigits")
+            IniWrite(this.radix, f, "State", "Radix")
             r := ""
             for k, v in this.regs
                 r .= (r = "" ? "" : "|") k ":" Format("{:.17g}", v)
@@ -360,19 +363,20 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             SetTimer(this.saveTimer, -800)
     }
 
-    ; Decimal separator used when copying a result out
+    ; Decimal mark used when copying a result out: the display setting,
+    ; unless CopyDecimal in the ini is set to "." or ","
     static DecimalChar() {
-        if (this.copyDecimal != "auto" && this.copyDecimal != "")
-            return this.copyDecimal
-        buf := Buffer(32, 0)
-        try {
-            if DllCall("GetLocaleInfoEx", "ptr", 0, "uint", 0x0E, "ptr", buf, "int", 16) {
-                ch := StrGet(buf, "UTF-16")
-                if (ch != "")
-                    return ch
-            }
-        }
-        return "."
+        d := this.copyDecimal
+        return (d = "." || d = ",") ? d : this.radix
+    }
+
+    ; Swap . and , for the comma decimal mark (1,234.5 -> 1.234,5)
+    static Rdx(s) {
+        if (this.radix != ",")
+            return s
+        s := StrReplace(s, ".", Chr(1))
+        s := StrReplace(s, ",", ".")
+        return StrReplace(s, Chr(1), ",")
     }
 
     static Paste() {
@@ -384,10 +388,12 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             else
                 t := StrReplace(t, ",")
         } else if InStr(t, ",") {
-            if (this.DecimalChar() != "," && RegExMatch(t, "^-?\d{1,3}(,\d{3})+$"))
+            if (this.radix != "," && RegExMatch(t, "^-?\d{1,3}(,\d{3})+$"))
                 t := StrReplace(t, ",")
             else
                 t := StrReplace(t, ",", ".")
+        } else if (this.radix = "," && RegExMatch(t, "^-?\d{1,3}(\.\d{3})+$")) {
+            t := StrReplace(t, ".")
         }
         if !RegExMatch(t, "i)^([-+]?)(\d+\.?\d*|\.\d+)(?:e([-+]?\d+))?$", &m) {
             this.message := "INVALID DATA"
@@ -527,7 +533,9 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         return this.StripZeros(m) "E" e
     }
 
-    static Fmt(v) {
+    static Fmt(v) => this.Rdx(this.FmtRaw(v))
+
+    static FmtRaw(v) {
         switch this.dmode {
             case "ALL": return this.FmtAll(v)
             case "SCI": return this.FmtSci(v, this.dn)
@@ -542,7 +550,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
         s := (e.neg ? "-" : "") this.WithSep(mant)
         if e.hasExp
             s .= "E" (e.expNeg ? "-" : "") e.exp
-        return s "_"
+        return this.Rdx(s) "_"
     }
 
     static Render() {
@@ -558,7 +566,7 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             top := this.Fmt(this.stack[2])
 
         if IsObject(cst)
-            bot := this.FmtAll(this.R12(cst[3]))
+            bot := this.Rdx(this.FmtAll(this.R12(cst[3])))
         else if (IsObject(p) && (p.type = "STO" || p.type = "RCL"))
             bot := p.type p.op " _"
         else if (IsObject(p) && p.type = "DIGITS")
@@ -1017,6 +1025,9 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
                     case "3": this.prefix := {type: "DIGITS", mode: "ENG", dot: false}
                     case "4":
                         this.dmode := "ALL"
+                        this.prefix := ""
+                    case "5", "6":
+                        this.radix := k = "5" ? "." : ","
                         this.prefix := ""
                 }
             case "DIGITS":
