@@ -28,6 +28,34 @@ class RPN35 {
     static iniFile := A_AppData "\RPN35\rpn35.ini"
 
     static PI := 3.141592653589793
+    ; [name, description, value]  (CODATA 2018 / exact SI values)
+    static CONSTS := [
+        ["e", "Euler's number", 2.718281828459045],
+        ["π", "pi", 3.141592653589793],
+        ["φ", "golden ratio", 1.618033988749895],
+        ["c", "light m/s", 299792458.0],
+        ["g", "gravity m/s²", 9.80665],
+        ["G", "gravitation", 6.67430e-11],
+        ["Vm", "molar vol. STP m³/mol", 0.022413969545],
+        ["NA", "Avogadro 1/mol", 6.02214076e23],
+        ["R", "gas J/(mol·K)", 8.314462618],
+        ["k", "Boltzmann J/K", 1.380649e-23],
+        ["h", "Planck J·s", 6.62607015e-34],
+        ["ħ", "Planck/2π J·s", 1.054571817e-34],
+        ["qe", "elem. charge C", 1.602176634e-19],
+        ["me", "electron kg", 9.1093837015e-31],
+        ["mp", "proton kg", 1.67262192369e-27],
+        ["mn", "neutron kg", 1.67492749804e-27],
+        ["u", "atomic mass kg", 1.66053906660e-27],
+        ["ε0", "permittivity F/m", 8.8541878128e-12],
+        ["μ0", "permeability N/A²", 1.25663706212e-6],
+        ["σ", "Stefan-Boltzmann", 5.670374419e-8],
+        ["F", "Faraday C/mol", 96485.33212],
+        ["a0", "Bohr radius m", 5.29177210903e-11],
+        ["R∞", "Rydberg 1/m", 10973731.568160],
+        ["atm", "std. atmosphere Pa", 101325.0],
+        ["T0", "0 °C in K", 273.15]
+    ]
     static MENUS := Map("DISPLAY", "1FIX 2SCI 3ENG 4ALL", "MODE", "1DEG 2RAD 3GRD", "CLEAR", "1x 2VARS 3ALL")
 
     ; ======================================================================
@@ -218,12 +246,13 @@ class RPN35 {
 ENTRY                          SCIENTIFIC   (Shift = inverse)
   0-9 .     digits               s  S       SIN   ASIN
   Enter     ENTER                c  C       COS   ACOS
-  e         EEX                  t  T       TAN   ATAN
+  E         EEX (Shift+e)        t  T       TAN   ATAN
   n         +/-                  l  L       LN    e^x
-  -         (after e) neg. exp   g  G       LOG   10^x
-  Bksp      <- / CLx             p          pi
-  Esc       CLx / cancel
-  Del       CLEAR menu         STACK
+  -         (after E) neg. exp   g  G       LOG   10^x
+  Bksp      <- / CLx             p  e       pi    e
+  Esc       CLx / cancel         k          constants: Up/Down (or k),
+  Del       CLEAR menu                      Enter to use
+                               STACK
                                  x          x<>y
 ARITHMETIC                       r  Down    R-down
   + - * /   y op x               R  Up      R-up
@@ -518,14 +547,19 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
 
     static Render() {
         p := this.prefix
+        cst := (IsObject(p) && p.type = "CONST") ? this.CONSTS[p.i] : ""
         if (this.message != "")
             top := this.message
+        else if IsObject(cst)
+            top := cst[1] "  " cst[2]
         else if (IsObject(p) && this.MENUS.Has(p.type))
             top := this.MENUS[p.type]
         else
             top := this.Fmt(this.stack[2])
 
-        if (IsObject(p) && (p.type = "STO" || p.type = "RCL"))
+        if IsObject(cst)
+            bot := this.FmtAll(this.R12(cst[3]))
+        else if (IsObject(p) && (p.type = "STO" || p.type = "RCL"))
             bot := p.type p.op " _"
         else if (IsObject(p) && p.type = "DIGITS")
             bot := p.mode " " (p.dot ? "." : "") "_"
@@ -824,8 +858,13 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
                 this.Digit(k)
             case ".", ",":
                 this.Point()
-            case "e", "E":
+            case "e":
+                this.Value(this.R12(2.718281828459045))
+            case "E":
                 this.Eex()
+            case "k", "K":
+                this.Finalize()
+                this.prefix := {type: "CONST", i: 1}
             case "n", "N":
                 this.Chs()
             case "Enter", "=":
@@ -940,6 +979,17 @@ WINDOW                           d          MODE 1DEG 2RAD 3GRD
             return
         }
         switch p.type {
+            case "CONST":
+                n := this.CONSTS.Length
+                if (k = "Down" || k = "k")
+                    p.i := Mod(p.i, n) + 1
+                else if (k = "Up")
+                    p.i := Mod(p.i + n - 2, n) + 1
+                else if (k = "Enter") {
+                    v := this.CONSTS[p.i][3]
+                    this.prefix := ""
+                    this.Value(this.R12(v))
+                }
             case "STO", "RCL":
                 if (p.op = "" && InStr("+-*/", k) && StrLen(k) = 1) {
                     p.op := k

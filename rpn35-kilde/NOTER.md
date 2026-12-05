@@ -20,25 +20,35 @@ An HP 35s–style RPN calculator. This folder holds every version so it can be t
 - Windows: small plain window like a terminal, two lines, no fancy fonts; remembers size/position.
 - Phone: Bigme HiBreak (Android **e-ink**). Pure black on white, no greys/gradients/animations, big flat keys, short press feedback (key inverts) + tiny vibration.
 - Phone keypad layout (5 keys per row on top, 4 on the number block):
-  - `SHIFT MODE DISP x! %`
+  - `SHIFT MODE DISP CONST x!(%)`
   - `yˣ(ˣ√y) √x(x²) 1/x(|x|) LOG(10ˣ) LN(eˣ)`
-  - `SIN(ASIN) COS(ACOS) TAN(ATAN) π x⇄y`
+  - `SIN(ASIN) COS(ACOS) TAN(ATAN) π(e) x⇄y`
   - `STO RCL R↓(R↑) LASTx ←(CLEAR)`
   - `ENTER(wide) +/− E`, then `7 8 9 ÷ / 4 5 6 × / 1 2 3 − / C 0 . +`
   - Shifted function printed above the key; SHIFT inverts those labels and releases after one key.
   - STO/RCL turns the keypad into an A–Z letter pad (+ − × ÷ for STO+ etc., Cancel).
+  - CONST turns the keypad into a 2-column list of the constants (name + value + description); tap one to push it, or Cancel. Euler's number **e** is also on SHIFT+π because the user uses it a lot.
 
 ## Keyboard map (desktop + AHK)
 
 Lowercase = primary, Shift (uppercase) = shifted/inverse.
 
-- Entry: `0-9 .` digits, `Enter` ENTER, `e` EEX, `n` +/−, `-` right after EEX = negative exponent, `Backspace` ← (delete digit, else CLx), `Esc` CLx / cancel prompt, `Del` CLEAR menu (1x 2VARS 3ALL).
+- Entry: `0-9 .` digits, `Enter` ENTER, `E` (Shift+e) EEX, `n` +/−, `-` right after EEX = negative exponent, `Backspace` ← (delete digit, else CLx), `Esc` CLx / cancel prompt, `Del` CLEAR menu (1x 2VARS 3ALL).
 - Arithmetic: `+ - * /`, `^`/`y` yˣ, `Y` ˣ√y, `q` √x, `Q` x², `i` 1/x, `%` (y·x/100, y kept), `!` x! (Γ for non-integers), `|` ABS.
-- Scientific: `s c t` SIN COS TAN, `S C T` ASIN ACOS ATAN, `l`/`L` LN/eˣ, `g`/`G` LOG/10ˣ, `p` π.
+- Scientific: `s c t` SIN COS TAN, `S C T` ASIN ACOS ATAN, `l`/`L` LN/eˣ, `g`/`G` LOG/10ˣ, `p` π, `e` Euler's number e.
+- Constants: `k` opens the CONST list (line 1 = name + description, line 2 = value). ↑/↓ or `k` to browse, Enter pushes it, Esc cancels.
 - Stack: `x` x⇄y, `r`/↓ R↓, `R`/↑ R↑, `a` LASTx.
 - Memory: `>` STO, `<` RCL, then letter A–Z (or `+ - * /` first for STO+/RCL+ …).
 - Modes: `f` DISPLAY menu `1FIX 2SCI 3ENG 4ALL` then digits (`.0`/`.1` = 10/11); `d` MODE menu `1DEG 2RAD 3GRD`.
 - Copy/paste x: `Ctrl+C` / `Ctrl+V`. `?`/`F1` help. AHK only: `Ctrl +`/`Ctrl -` text size.
+
+## Constants (CONST)
+
+Pushed like π (respects stack lift), rounded to 12 digits. Order in the list:
+
+e (Euler) · π · φ golden ratio · c 299792458 m/s · g 9.80665 · G 6.67430E-11 · Vm 0.022413969545 m³/mol (STP) · NA 6.02214076E23 · R 8.314462618 · k 1.380649E-23 · h 6.62607015E-34 · ħ 1.054571817E-34 · qe 1.602176634E-19 · me 9.1093837015E-31 · mp 1.67262192369E-27 · mn 1.67492749804E-27 · u 1.66053906660E-27 · ε0 8.8541878128E-12 · μ0 1.25663706212E-6 · σ 5.670374419E-8 · F 96485.33212 · a0 5.29177210903E-11 · R∞ 10973731.568160 · atm 101325 · T0 273.15 (0 °C in K).
+
+Values are CODATA 2018 / exact SI. The table is `CONSTS` in the engine (`rpn35.html`) and `RPN35.CONSTS` in `RPN35.ahk`.
 
 ## Display
 
