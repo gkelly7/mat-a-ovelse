@@ -1,4 +1,4 @@
-const V='mata-v5';
+const V='mata-v6';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png',
   'rpn/','rpn/index.html','rpn/manifest.webmanifest','rpn/icon-192.png','rpn/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting()});
