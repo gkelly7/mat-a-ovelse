@@ -51,6 +51,13 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
 #consts .k{flex-direction:column;align-items:flex-start;justify-content:center;padding:0 2.4vw;gap:.3vh;font-size:min(4.4vw,2.4vh)}
 #consts .k small{font-weight:normal;font-size:min(3vw,1.5vh);white-space:nowrap;overflow:hidden;max-width:100%}
 #consts .wide{grid-column:span 2;align-items:center}
+#settings{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;gap:.4vh}
+#settings.show{display:flex}
+#settings h3{margin:.4vh 0 0;font-size:min(3.6vw,2vh);font-weight:bold}
+#settings .row{display:grid;gap:.5vh 1.6vw;flex:1 1 0;min-height:0}
+#settings .row.two{flex:2 1 0}
+#settings .k{font-size:min(4.6vw,2.6vh)}
+#settings .k.on{background:var(--ink);color:var(--bg)}
 #help{display:none}
 </style>
 </head>
@@ -63,6 +70,7 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
 <div class="pad" id="pad">
   <div id="letters"></div>
   <div id="consts"></div>
+  <div id="settings"></div>
 </div>
 <div id="help"></div>
 
@@ -74,8 +82,8 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
   // [label, key, shiftedLabel, shiftedKey, span, extraClass]
   const T = 4, B = 5;
   const KEYS_LAYOUT = [
-    ["SHIFT", "SHIFT", "", null, T, "sh"], ["MODE", "d", "", null, T], ["DISP", "f", "", null, T],
-    ["CONST", "k", "", null, T], ["x!", "!", "%", "%", T],
+    ["SHIFT", "SHIFT", "", null, T, "sh"], ["SETUP", "SETUP", "", null, T], ["CONST", "k", "", null, T],
+    ["x!", "!", "", null, T], ["%", "%", "", null, T],
     ["yˣ", "y", "ˣ√y", "Y", T], ["√x", "q", "x²", "Q", T], ["1/x", "i", "|x|", "|", T],
     ["LOG", "g", "10ˣ", "G", T], ["LN", "l", "eˣ", "L", T],
     ["SIN", "s", "ASIN", "S", T], ["COS", "c", "ACOS", "C", T], ["TAN", "t", "ATAN", "T", T],
@@ -92,6 +100,7 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
   const pad = document.getElementById("pad");
   const letters = document.getElementById("letters");
   let shift = false;
+  let dotBtn = null;
 
   const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
 
@@ -119,9 +128,11 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
     b.textContent = label;
     b.type = "button";
     cell.append(a, b);
+    if (key === ".") dotBtn = b;
     pad.insertBefore(cell, letters);
     bindPress(b, () => {
       if (key === "SHIFT") { shift = !shift; window.afterRender(); return; }
+      if (key === "SETUP") { shift = false; openSettings(); return; }
       const k = shift && altKey ? altKey : key;
       shift = false;
       press(k);
@@ -147,8 +158,8 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
     b.type = "button";
     b.className = "k";
     const t = document.createElement("span");
-    const full = fmtAll(r12(val));
-    t.textContent = name + "  " + (full.length <= 12 ? full : fmtAll(Math.abs(val) >= 1e4 ? Math.round(val) : Number(val.toPrecision(6))));
+    t.dataset.name = name;
+    t.dataset.val = val;
     const d = document.createElement("small");
     d.textContent = desc;
     b.append(t, d);
@@ -162,7 +173,80 @@ body{display:flex;flex-direction:column;height:100dvh;padding:2vw 2vw max(2vw,en
   consts.append(cancel);
   bindPress(cancel, () => press("Escape"));
 
+  function constLabels() {
+    consts.querySelectorAll("span[data-val]").forEach((t) => {
+      const val = +t.dataset.val;
+      const full = fmtAll(r12(val));
+      const short = full.length <= 12 ? full : fmtAll(Math.abs(val) >= 1e4 ? Math.round(val) : Number(val.toPrecision(6)));
+      t.textContent = t.dataset.name + "  " + rdx(short);
+    });
+  }
+
+  // ---- SETUP screen: angle, display format, digits, decimal mark, clear
+  const settings = document.getElementById("settings");
+  const setDisp = (mode) => { st.disp = { mode, n: st.disp.n }; };
+  const SECTIONS = [
+    ["Angle", 3, false, [
+      ["DEG", () => { st.angle = "DEG"; }, () => st.angle === "DEG"],
+      ["RAD", () => { st.angle = "RAD"; }, () => st.angle === "RAD"],
+      ["GRAD", () => { st.angle = "GRAD"; }, () => st.angle === "GRAD"]]],
+    ["Display", 4, false, ["FIX", "SCI", "ENG", "ALL"].map((m) =>
+      [m, () => setDisp(m), () => st.disp.mode === m])],
+    ["Digits", 6, true, Array.from({ length: 12 }, (_, n) =>
+      [String(n), () => { st.disp = { mode: st.disp.mode === "ALL" ? "FIX" : st.disp.mode, n }; },
+       () => st.disp.mode !== "ALL" && st.disp.n === n])],
+    ["Decimal mark", 2, false, [
+      ["1,234.5", () => { st.radix = "."; }, () => st.radix !== ","],
+      ["1.234,5", () => { st.radix = ","; }, () => st.radix === ","]]],
+    ["Clear", 3, false, [
+      ["x", () => { press("Delete"); press("1"); }, null],
+      ["VARS", () => { press("Delete"); press("2"); }, null, true],
+      ["ALL", () => { press("Delete"); press("3"); }, null, true]]],
+  ];
+  const setBtns = [];
+  SECTIONS.forEach(([title, cols, two, items]) => {
+    const h = document.createElement("h3");
+    h.textContent = title;
+    const row = document.createElement("div");
+    row.className = "row" + (two ? " two" : "");
+    row.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    items.forEach(([label, act, isOn, confirm]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "k";
+      b.textContent = label;
+      row.append(b);
+      setBtns.push([b, isOn, label]);
+      bindPress(b, () => {
+        if (confirm && b.textContent !== "Sure?") { b.textContent = "Sure?"; return; }
+        b.textContent = label;
+        act();
+        render();
+      });
+    });
+    settings.append(h, row);
+  });
+  const done = document.createElement("div");
+  done.className = "row";
+  const doneBtn = document.createElement("button");
+  doneBtn.type = "button";
+  doneBtn.className = "k";
+  doneBtn.textContent = "Done";
+  done.append(doneBtn);
+  settings.append(done);
+  bindPress(doneBtn, () => { settings.classList.remove("show"); window.afterRender(); });
+
+  function openSettings() {
+    if (typeof prefix !== "undefined" && prefix) press("Escape");
+    setBtns.forEach(([b, , label]) => { b.textContent = label; });
+    settings.classList.add("show");
+    window.afterRender();
+  }
+
   window.afterRender = () => {
+    setBtns.forEach(([b, isOn]) => b.classList.toggle("on", !!(isOn && isOn())));
+    if (dotBtn) dotBtn.textContent = st.radix === "," ? "," : ".";
+    constLabels();
     document.body.classList.toggle("shift", shift);
     document.getElementById("a-shift").classList.toggle("on", shift);
     const p = typeof prefix !== "undefined" ? prefix : null;

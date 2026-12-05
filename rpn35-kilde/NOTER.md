@@ -20,7 +20,7 @@ An HP 35s–style RPN calculator. This folder holds every version so it can be t
 - Windows: small plain window like a terminal, two lines, no fancy fonts; remembers size/position.
 - Phone: Bigme HiBreak (Android **e-ink**). Pure black on white, no greys/gradients/animations, big flat keys, short press feedback (key inverts) + tiny vibration.
 - Phone keypad layout (5 keys per row on top, 4 on the number block):
-  - `SHIFT MODE DISP CONST x!(%)`
+  - `SHIFT SETUP CONST x! %`
   - `yˣ(ˣ√y) √x(x²) 1/x(|x|) LOG(10ˣ) LN(eˣ)`
   - `SIN(ASIN) COS(ACOS) TAN(ATAN) π(e) x⇄y`
   - `STO RCL R↓(R↑) LASTx ←(CLEAR)`
@@ -28,6 +28,8 @@ An HP 35s–style RPN calculator. This folder holds every version so it can be t
   - Shifted function printed above the key; SHIFT inverts those labels and releases after one key.
   - STO/RCL turns the keypad into an A–Z letter pad (+ − × ÷ for STO+ etc., Cancel).
   - CONST turns the keypad into a 2-column list of the constants (name + value + description); tap one to push it, or Cancel. Euler's number **e** is also on SHIFT+π because the user uses it a lot.
+  - **SETUP** replaces the old MODE and DISP keys (user's wish, to save space) and opens a settings screen: Angle (DEG/RAD/GRAD), Display (FIX/SCI/ENG/ALL), Digits 0–11, Decimal mark (`1,234.5` / `1.234,5`), Clear (x, VARS, ALL – VARS and ALL ask "Sure?" first), Done. Current choices are shown inverted (black); changes apply at once. Further settings should go in this screen too.
+  - With the comma decimal mark the keypad's `.` key is labelled `,`.
 
 ## Keyboard map (desktop + AHK)
 
@@ -39,7 +41,7 @@ Lowercase = primary, Shift (uppercase) = shifted/inverse.
 - Constants: `k` opens the CONST list (line 1 = name + description, line 2 = value). ↑/↓ or `k` to browse, Enter pushes it, Esc cancels.
 - Stack: `x` x⇄y, `r`/↓ R↓, `R`/↑ R↑, `a` LASTx.
 - Memory: `>` STO, `<` RCL, then letter A–Z (or `+ - * /` first for STO+/RCL+ …).
-- Modes: `f` DISPLAY menu `1FIX 2SCI 3ENG 4ALL` then digits (`.0`/`.1` = 10/11); `d` MODE menu `1DEG 2RAD 3GRD`.
+- Modes: `f` DISPLAY menu `1FIX 2SCI 3ENG 4ALL 5. 6,` – 1–3 then digits (`.0`/`.1` = 10/11), 5 = `.` decimal mark, 6 = `,` decimal mark; `d` MODE menu `1DEG 2RAD 3GRD`.
 - Copy/paste x: `Ctrl+C` / `Ctrl+V`. `?`/`F1` help. AHK only: `Ctrl +`/`Ctrl -` text size.
 
 ## Constants (CONST)
@@ -55,7 +57,9 @@ Values are CODATA 2018 / exact SI. The table is `CONSTS` in the engine (`rpn35.h
 - Line 1 = Y (or menu / error message), line 2 = X (or entry / prompt such as `STO _`, `FIX _`).
 - Default **FIX 4**. FIX switches to SCI when |x| ≥ 1E12 or too small to show. FIX 0 shows a trailing `.`.
 - SCI n, ENG n (exponent multiple of 3, n+1 significant digits), ALL (up to 12 significant digits, trailing zeros removed, SCI when it doesn't fit).
-- Thousands separator `,` and decimal `.` (HP default). Exponent shown as `E`.
+- **Decimal mark setting** (`radix`): `.` (default, `1,234.5`) or `,` (`1.234,5` – thousands separator becomes `.`). Applies to the display, number entry, the constants list and copied results. Both the `.` and `,` keys type the decimal mark.
+- Copy gives plain text: 12 digits, no grouping, the chosen decimal mark (e.g. `3,25`). Paste accepts both styles (`3,25`, `3.25`, `1.234,5`, `1,234.5`); a lone `,`/`.` with groups of three is read as a thousands separator unless it is the chosen decimal mark.
+- Exponent shown as `E`.
 - Annunciators: RAD / GRAD shown only when not in DEG (AHK: in the window title).
 - Errors (HP wording): `DIVIDE BY 0`, `SQRT(NEG)`, `LOG(0)`, `LOG(NEG)`, `INVALID DATA`, `INVALID y^x`, `OVERFLOW`. The message sits on line 1; next key clears it (Backspace/Esc only clear it).
 
@@ -72,4 +76,4 @@ Values are CODATA 2018 / exact SI. The table is `CONSTS` in the engine (`rpn35.h
 
 ## What is saved
 
-Stack (X Y Z T), LASTx, variables A–Z, angle mode, display mode + digits. Desktop/phone: `localStorage` key `rpn35-state-v1`. AHK: `%AppData%\RPN35\rpn35.ini`, which also stores window X/Y/W/H, font, colours, AlwaysOnTop and `CopyDecimal` (`auto` = Windows locale, so `3,5` on Danish Windows).
+Stack (X Y Z T), LASTx, variables A–Z, angle mode, display mode + digits, decimal mark (`radix`). Desktop/phone: `localStorage` key `rpn35-state-v1`. AHK: `%AppData%\RPN35\rpn35.ini`, which also stores window X/Y/W/H, font, colours, AlwaysOnTop and `CopyDecimal` (`radix` = follow the decimal-mark setting (default); `.` or `,` to force one).
