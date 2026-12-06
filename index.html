@@ -2,7 +2,7 @@
 <html lang="da">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Mat A øvelse</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -860,6 +860,9 @@ $('cIns').onclick=()=>{let v;try{v=cfr.contentWindow.rpnGetX()}catch(e){}
 /* Svarfelterne bliver hængende fra man trykker i et svarfelt, til man tegner eller bruger et værktøj */
 document.addEventListener('focusin',e=>{if(e.target.closest&&e.target.closest('#ans'))document.body.classList.add('typing')});
 $('tbar').addEventListener('click',e=>{if(e.target.closest('button'))drawingMode()});
+/* Reserve hvis browseren kun flytter det synlige udsnit, når tastaturet er åbent: følg udsnittets top */
+if(window.visualViewport){const vv=window.visualViewport,fol=()=>{const t=Math.max(0,Math.round(vv.offsetTop))+'px';$('stick').style.top=t;$('tbar').style.top=t};
+  vv.addEventListener('scroll',fol);vv.addEventListener('resize',fol)}
 new IntersectionObserver(([e])=>$('stick').classList.toggle('stuck',!e.isIntersecting)).observe($('sent'));
 renderFs();showCount();newProblem();size();
 window.__test={G,compile,judge,FLAT,stamp,WHY};
