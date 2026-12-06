@@ -39,6 +39,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 #stick{position:static;top:0;z-index:5;background:var(--bg);padding:2px 0}
 body.typing #stick{position:sticky}
 #tbar{position:sticky;top:0;z-index:5;background:var(--bg);padding-bottom:8px;border-bottom:2px solid var(--ink)}
+body.pen-only .rail{display:none}
 body.typing #tbar,body.calc-open #tbar{position:static;border-bottom:0}
 #stick.stuck{border-bottom:2px solid var(--ink);padding-bottom:6px}
 #stick .ans{margin:4px 0}
@@ -565,8 +566,8 @@ const hit=(s,p)=>s.img?(p[0]>=s.x&&p[0]<=s.x+s.w&&p[1]>=s.y&&p[1]<=s.y+s.h):s.so
 function eraseAt(p){const n=items.length;items=items.filter(s=>!hit(s,p));if(items.length!==n)redraw()}
 /* touch-action er altid "none": appen styrer selv om en berøring tegner eller scroller */
 const touches=new Set();
+function drawingMode(){document.body.classList.remove('typing');const ae=document.activeElement;if(ae&&ae.tagName==='INPUT'&&ae.closest('#ans'))ae.blur()}
 cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(e);
-  const ae=document.activeElement;if(ae&&ae.tagName==='INPUT')ae.blur();   /* tegner man, lukkes tastaturet */
   if(pending){const x=pending;pending=null;$('place').hidden=true;stamp(x,p);return}
   if(e.pointerType==='touch'){touches.add(e.pointerId);
     if(penOnly){if(!curS)scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}
@@ -574,6 +575,7 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(e);
       if(curS&&curS!=='erase'&&curS.touch){const i=items.indexOf(curS);if(i>=0)items.splice(i,1);redraw()}
       curS=null;scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}}
   scrollT=null;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  drawingMode();   /* nu tegnes der: luk tastaturet og vis værktøjerne øverst */
   const erasing=mode==='erase'||e.button===5||(e.buttons&32);
   if(erasing){curS='erase';eraseAt(p)}else{curS=[p];curS.touch=e.pointerType==='touch';items.push(curS);drawItem(curS)}});
 cv.addEventListener('pointermove',e=>{
@@ -590,8 +592,8 @@ $('tPen').onclick=()=>setMode('pen');$('tErase').onclick=()=>setMode('erase');
 $('tUndo').onclick=()=>{items.pop();redraw()};
 $('tClear').onclick=clearPad;
 $('tMore').onclick=()=>{padH+=400;size()};
-$('penOnly').checked=penOnly;
-$('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly)};
+$('penOnly').checked=penOnly;document.body.classList.toggle('pen-only',penOnly);
+$('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly);document.body.classList.toggle('pen-only',penOnly);lastW=cv.clientWidth;size()};
 let lastW=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth;if(w!==lastW){lastW=w;size()}});ro.observe(cv.parentElement);
 new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
@@ -855,8 +857,9 @@ $('cIns').onclick=()=>{let v;try{v=cfr.contentWindow.rpnGetX()}catch(e){}
   const i=inp.selectionStart??inp.value.length,j=inp.selectionEnd??i;
   inp.value=inp.value.slice(0,i)+t+inp.value.slice(j);
   $('cIns').textContent=`Indsat ${t} ✓`;setTimeout(()=>$('cIns').textContent='Indsæt x i svar',1500)};
-const typingNow=()=>{const a=document.activeElement;document.body.classList.toggle('typing',!!(a&&a.closest&&a.closest('#ans')))};
-document.addEventListener('focusin',typingNow);document.addEventListener('focusout',()=>setTimeout(typingNow,0));
+/* Svarfelterne bliver hængende fra man trykker i et svarfelt, til man tegner eller bruger et værktøj */
+document.addEventListener('focusin',e=>{if(e.target.closest&&e.target.closest('#ans'))document.body.classList.add('typing')});
+$('tbar').addEventListener('click',e=>{if(e.target.closest('button'))drawingMode()});
 new IntersectionObserver(([e])=>$('stick').classList.toggle('stuck',!e.isIntersecting)).observe($('sent'));
 renderFs();showCount();newProblem();size();
 window.__test={G,compile,judge,FLAT,stamp,WHY};
