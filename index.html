@@ -36,7 +36,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .row label{flex:0 0 auto;max-width:45%;font-family:Georgia,serif;font-size:17px}
 .row input{flex:1;font:18px Georgia,serif;color:var(--ink);background:var(--bg);border:2px solid var(--ink);border-radius:6px;padding:8px;min-height:44px;width:100%}
 .row .mk{flex:0 0 28px;font-size:22px;text-align:center;font-weight:700}
-#stick{position:sticky;top:0;z-index:5;background:var(--bg);padding:2px 0}
+#stick{position:static;top:0;z-index:5;background:var(--bg);padding:2px 0}
+body.typing #stick{position:sticky}
+#tbar{position:sticky;top:0;z-index:5;background:var(--bg);padding-bottom:8px;border-bottom:2px solid var(--ink)}
+body.typing #tbar,body.calc-open #tbar{position:static;border-bottom:0}
 #stick.stuck{border-bottom:2px solid var(--ink);padding-bottom:6px}
 #stick .ans{margin:4px 0}
 #place{scroll-margin-top:200px}
@@ -56,10 +59,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .tools .sp{flex:1}
 .tools label{display:flex;align-items:center;gap:6px;font-size:15px}
 .tools input{width:22px;height:22px;accent-color:var(--ink)}
-.padw{position:relative;border:2px solid var(--ink);border-radius:6px;margin-top:8px;overflow:hidden;
+.padw{position:relative;display:flex;border:2px solid var(--ink);border-radius:6px;margin-top:8px;overflow:hidden;
   background-image:linear-gradient(var(--ink) 1px,transparent 1px);background-size:100% 40px;background-position:0 39px}
+.rail{position:relative;flex:0 0 48px;border-left:2px dashed var(--ink);touch-action:pan-y}
+.rail::after{content:"";position:absolute;inset:0;background:var(--ink);pointer-events:none;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='200'%3E%3Cpath d='M12 78v44M5 87l7-9 7 9M5 113l7 9 7-9' stroke='black' stroke-width='2.5' fill='none'/%3E%3C/svg%3E") repeat-y center top/24px 200px;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='200'%3E%3Cpath d='M12 78v44M5 87l7-9 7 9M5 113l7 9 7-9' stroke='black' stroke-width='2.5' fill='none'/%3E%3C/svg%3E") repeat-y center top/24px 200px}
 .padw::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:.88;pointer-events:none}
-canvas{position:relative;display:block;width:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:relative;display:block;flex:1 1 0;min-width:0;touch-action:none;-webkit-user-select:none;user-select:none}
 #calcBtn{position:fixed;right:10px;bottom:max(10px,env(safe-area-inset-bottom));z-index:15;font-weight:700;border-width:3px}
 #calc{position:fixed;left:0;right:0;bottom:0;height:75vh;height:75dvh;z-index:16;background:var(--bg);border-top:3px solid var(--ink);display:flex;flex-direction:column}
 #calc[hidden]{display:none}
@@ -124,7 +131,7 @@ body.calc-open .wrap{padding-bottom:76vh;padding-bottom:76dvh}
 <div class="box" id="fb"></div>
 <div class="box" id="help"></div>
 
-<div class="tools">
+<div class="tools" id="tbar">
   <button id="tPen" class="on">Pen</button>
   <button id="tErase">Viskelæder</button>
   <button id="tUndo">Fortryd</button>
@@ -133,7 +140,7 @@ body.calc-open .wrap{padding-bottom:76vh;padding-bottom:76dvh}
   <label><input type="checkbox" id="penOnly"> Kun stylus</label>
 </div>
 <div id="place" hidden><span>Tryk på kladden, hvor <em id="placeName"></em> skal stå</span><button id="placeX">Annullér</button></div>
-<div class="padw"><canvas id="pad"></canvas></div>
+<div class="padw"><canvas id="pad"></canvas><div class="rail" title="Træk her for at scrolle"></div></div>
 <div class="tools"><button id="tMore">Mere plads ↓</button><span class="small">Kladden ryddes når du tager en ny opgave.</span></div>
 </div>
 
@@ -547,7 +554,7 @@ $('bNew').onclick=newProblem;
 /* ---------- kladdefelt ---------- */
 const cv=$('pad'),ctx=cv.getContext('2d');let items=[],curS=null,mode='pen',padH=Math.max(480,Math.round(window.innerHeight*0.75)),penOnly=store.get('penOnly',false),pending=null,scrollT=null;
 function inkColor(){return getComputedStyle(document.body).color}
-function size(){const dpr=window.devicePixelRatio||1,w=cv.parentElement.clientWidth;cv.style.height=padH+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(padH*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);redraw()}
+function size(){const dpr=window.devicePixelRatio||1,w=cv.clientWidth;cv.style.height=padH+'px';cv.width=Math.round(w*dpr);cv.height=Math.round(padH*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);redraw()}
 function drawItem(s){
   if(s.img){if(s.img.complete&&s.img.naturalWidth)ctx.drawImage(s.img,s.x,s.y,s.w,s.h);return}
   ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=inkColor();ctx.beginPath();const p=s[0];ctx.moveTo(p[0],p[1]);if(s.length===1)ctx.lineTo(p[0]+0.1,p[1]);for(let i=1;i<s.length;i++)ctx.lineTo(s[i][0],s[i][1]);ctx.stroke()}
@@ -557,18 +564,26 @@ const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clien
 const hit=(s,p)=>s.img?(p[0]>=s.x&&p[0]<=s.x+s.w&&p[1]>=s.y&&p[1]<=s.y+s.h):s.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<14);
 function eraseAt(p){const n=items.length;items=items.filter(s=>!hit(s,p));if(items.length!==n)redraw()}
 /* touch-action er altid "none": appen styrer selv om en berøring tegner eller scroller */
+const touches=new Set();
 cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(e);
+  const ae=document.activeElement;if(ae&&ae.tagName==='INPUT')ae.blur();   /* tegner man, lukkes tastaturet */
   if(pending){const x=pending;pending=null;$('place').hidden=true;stamp(x,p);return}
-  if(penOnly&&e.pointerType==='touch'){if(!curS)scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}
-  scrollT=null;cv.setPointerCapture(e.pointerId);
+  if(e.pointerType==='touch'){touches.add(e.pointerId);
+    if(penOnly){if(!curS)scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}
+    if(touches.size>=2){   /* to fingre = scroll; fjern den streg den første finger nåede at starte */
+      if(curS&&curS!=='erase'&&curS.touch){const i=items.indexOf(curS);if(i>=0)items.splice(i,1);redraw()}
+      curS=null;scrollT={id:e.pointerId,y:e.clientY,s:window.scrollY};return}}
+  scrollT=null;try{cv.setPointerCapture(e.pointerId)}catch(_){}
   const erasing=mode==='erase'||e.button===5||(e.buttons&32);
-  if(erasing){curS='erase';eraseAt(p)}else{curS=[p];items.push(curS);drawItem(curS)}});
+  if(erasing){curS='erase';eraseAt(p)}else{curS=[p];curS.touch=e.pointerType==='touch';items.push(curS);drawItem(curS)}});
 cv.addEventListener('pointermove',e=>{
   if(scrollT&&e.pointerId===scrollT.id){e.preventDefault();window.scrollTo(0,scrollT.s-(e.clientY-scrollT.y));return}
-  if(!curS||(penOnly&&e.pointerType==='touch'))return;e.preventDefault();
+  if(!curS||(e.pointerType==='touch'&&(penOnly||!curS.touch&&curS!=='erase')))return;e.preventDefault();
   const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
   for(const ev of (evs.length?evs:[e])){const p=pos(ev);if(curS==='erase')eraseAt(p);else{const l=curS[curS.length-1];curS.push(p);ctx.beginPath();ctx.lineWidth=2.4;ctx.lineCap='round';ctx.strokeStyle=inkColor();ctx.moveTo(l[0],l[1]);ctx.lineTo(p[0],p[1]);ctx.stroke()}}});
-const end=e=>{if(scrollT&&e.pointerId===scrollT.id){scrollT=null;return}if(penOnly&&e.pointerType==='touch')return;curS=null};
+const end=e=>{if(e.pointerType==='touch')touches.delete(e.pointerId);
+  if(scrollT&&e.pointerId===scrollT.id){scrollT=null;return}
+  if(e.pointerType==='touch'&&(penOnly||(curS&&curS!=='erase'&&!curS.touch)))return;curS=null};
 cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
 const setMode=m=>{mode=m;$('tPen').classList.toggle('on',m==='pen');$('tErase').classList.toggle('on',m==='erase')};
 $('tPen').onclick=()=>setMode('pen');$('tErase').onclick=()=>setMode('erase');
@@ -577,7 +592,7 @@ $('tClear').onclick=clearPad;
 $('tMore').onclick=()=>{padH+=400;size()};
 $('penOnly').checked=penOnly;
 $('penOnly').onchange=e=>{penOnly=e.target.checked;store.set('penOnly',penOnly)};
-let lastW=0;const ro=new ResizeObserver(()=>{const w=cv.parentElement.clientWidth;if(w!==lastW){lastW=w;size()}});ro.observe(cv.parentElement);
+let lastW=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth;if(w!==lastW){lastW=w;size()}});ro.observe(cv.parentElement);
 new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /* ---------- hvorfor ---------- */
@@ -840,6 +855,8 @@ $('cIns').onclick=()=>{let v;try{v=cfr.contentWindow.rpnGetX()}catch(e){}
   const i=inp.selectionStart??inp.value.length,j=inp.selectionEnd??i;
   inp.value=inp.value.slice(0,i)+t+inp.value.slice(j);
   $('cIns').textContent=`Indsat ${t} ✓`;setTimeout(()=>$('cIns').textContent='Indsæt x i svar',1500)};
+const typingNow=()=>{const a=document.activeElement;document.body.classList.toggle('typing',!!(a&&a.closest&&a.closest('#ans')))};
+document.addEventListener('focusin',typingNow);document.addEventListener('focusout',()=>setTimeout(typingNow,0));
 new IntersectionObserver(([e])=>$('stick').classList.toggle('stuck',!e.isIntersecting)).observe($('sent'));
 renderFs();showCount();newProblem();size();
 window.__test={G,compile,judge,FLAT,stamp,WHY};
