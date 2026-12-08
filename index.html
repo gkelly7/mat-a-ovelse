@@ -169,6 +169,7 @@ const vec=(n,a)=>`<b>${n}</b> = (${a.map(v=>fmt(v)).join('; ')})`;
 const par=s=>/^[^ ]*$/.test(s)&&!/^[−-]/.test(s)?s:`(${s})`;
 const num=(label,v,tol)=>({label,kind:'num',v,tol});
 const P=s=>`<p>${s}</p>`;
+const PR=s=>String(s).replace(/′/g,'<span class="pr">′</span>');   /* tydeligt mærke i f′ */
 
 /* ---------- udtryksparser ---------- */
 const FN={sin:Math.sin,cos:Math.cos,tan:Math.tan,ln:Math.log,log:Math.log10,sqrt:Math.sqrt,exp:Math.exp,abs:Math.abs};
@@ -493,7 +494,7 @@ add('7','Vektorer i rummet',()=>{
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('mata-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mata-'+k,JSON.stringify(v))}catch(e){}}};
 let chosen=store.get('mods',['1','2','3','4']),solved=store.get('solved',0),tried=store.get('tried',0);
-let cur=null,curName='',lastName='',hintN=0,inputs=[],lastInput=null,counted=false;
+let kbMode='decimal',cur=null,curName='',lastName='',hintN=0,inputs=[],lastInput=null,counted=false;
 
 function renderTopics(){
   $('tlist').innerHTML=MODS.map(([k,n])=>`<label><input type="checkbox" value="${k}" ${chosen.includes(k)?'checked':''}> ${n}</label>`).join('');
@@ -511,18 +512,22 @@ function newProblem(){
   cur=p;hintN=0;counted=false;
   const mod=MODS.find(m=>m[0]===g.mod)[1].replace(/ \(.*/,'');
   $('tag').textContent=`Modul ${g.mod} · ${mod} · ${g.name}`;
-  $('q').innerHTML=p.q;
-  $('ans').innerHTML=p.ans.map((a,i)=>`<div class="row"><label for="in${i}">${a.label.replace(/([a-zA-Z])(?=[^a-zA-Z]|$)/g,'<i>$1</i>')}</label><input id="in${i}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="mk" id="mk${i}"></span></div>`).join('');
+  $('q').innerHTML=PR(p.q);
+  $('ans').innerHTML=p.ans.map((a,i)=>`<div class="row"><label for="in${i}">${PR(a.label.replace(/([a-zA-Z])(?=[^a-zA-Z]|$)/g,'<i>$1</i>'))}</label><input id="in${i}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="${kbMode}"><span class="mk" id="mk${i}"></span></div>`).join('');
   inputs=p.ans.map((a,i)=>$('in'+i));lastInput=inputs[0];
   inputs.forEach(inp=>{inp.addEventListener('focus',()=>lastInput=inp);inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}})});
   const hasX=p.ans.some(a=>a.kind!=='num');
-  $('keys').innerHTML=(hasX?['x','^','(',')','e^(','ln(','√(','sin(','cos(','/']:['(',')','^','√(','ln(','e','π','/']).map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('');
+  $('keys').innerHTML=(hasX?['x','+','-','·','/','^','(',')','e^(','ln(','√(','sin(','cos(']:['+','-','·','/','(',')','^','√(','ln(','e','π']).map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('')+
+    `<button type="button" data-k="abc" id="kbT">${kbMode==='decimal'?'abc':'123'}</button>`;
   $('fb').innerHTML='';$('help').innerHTML='';
   $('bHint').textContent='Hjælp';
   clearPad();window.scrollTo(0,0);
 }
 $('keys').addEventListener('pointerdown',e=>e.preventDefault());
 $('keys').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k||!lastInput)return;
+  if(k==='abc'){   /* skift mellem taltastatur og bogstavtastatur */
+    kbMode=kbMode==='decimal'?'text':'decimal';inputs.forEach(n=>n.setAttribute('inputmode',kbMode));
+    $('kbT').textContent=kbMode==='decimal'?'abc':'123';const n=lastInput;n.blur();setTimeout(()=>n.focus(),60);return}
   const i=lastInput.selectionStart??lastInput.value.length,j=lastInput.selectionEnd??i;
   lastInput.value=lastInput.value.slice(0,i)+k+lastInput.value.slice(j);lastInput.setSelectionRange(i+k.length,i+k.length);lastInput.focus()});
 
@@ -546,10 +551,10 @@ function check(){
   $('fb').innerHTML=msg}
 $('bCheck').onclick=check;
 $('bHint').onclick=()=>{if(!cur)return;
-  if(hintN<cur.hints.length){hintN++;$('help').innerHTML='<h3>Hjælp</h3>'+cur.hints.slice(0,hintN).map((h,i)=>P(`${i+1}. ${h}`)).join('')}
+  if(hintN<cur.hints.length){hintN++;$('help').innerHTML='<h3>Hjælp</h3>'+PR(cur.hints.slice(0,hintN).map((h,i)=>P(`${i+1}. ${h}`)).join(''))}
   $('bHint').textContent=hintN<cur.hints.length?'Mere hjælp':'Hjælp';
   if(hintN>=cur.hints.length&&!$('help').innerHTML.includes('Ikke mere'))$('help').innerHTML+='<p class=small>Ikke mere hjælp — tryk Løsning for hele udregningen.</p>'};
-$('bSol').onclick=()=>{if(!cur)return;$('help').innerHTML='<h3>Løsning</h3>'+cur.sol};
+$('bSol').onclick=()=>{if(!cur)return;$('help').innerHTML='<h3>Løsning</h3>'+PR(cur.sol)};
 $('bNew').onclick=newProblem;
 
 /* ---------- kladdefelt ---------- */
@@ -625,7 +630,7 @@ $('bWhy').onclick=()=>{if(!cur)return;
   const mine=cur.ans.map((a,i)=>inputs[i].value.trim()?`${a.label} ${inputs[i].value.trim()}`:'').filter(Boolean).join(', ');
   const prompt=`Jeg øver matematik A (hf). Forklar mig trin for trin, hvordan man løser denne opgave, og hvorfor metoden virker:\n\n${qt}`+(mine?`\n\nMit svar var: ${mine}. Hvis det er forkert, så forklar hvor jeg nok har lavet fejlen.`:'');
   const g=`${curName} matematik forklaring`;
-  $('help').innerHTML='<h3>Hvorfor?</h3>'+P(WHY[curName]||'')+
+  $('help').innerHTML='<h3>Hvorfor?</h3>'+PR(P(WHY[curName]||''))+
    `<div class="links"><a class="lnk" target="_blank" rel="noopener" href="https://claude.ai/new?q=${encodeURIComponent(prompt)}">Spørg Claude om opgaven ↗</a><a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(g)}">Søg på Google ↗</a></div>`};
 
 /* ---------- formelsamling (egne formuleringer, opdelt som stx A-formelsamlingen; sidetal henviser til den) ---------- */
@@ -792,7 +797,7 @@ const FS=[
  ['Separabel: y′ = h(x)·g(y)','∫@f{1}{g(y)} dy = ∫h(x) dx'],
  ['Eulers metode (står ikke i formelsamlingen)','y_{n+1} = y_n + h·f(x_n , y_n)']]]];
 
-const FXCSS='.fx{font-family:Georgia,"Noto Serif","Times New Roman",serif;font-size:19px;line-height:1.35;white-space:nowrap}'+
+const FXCSS='.pr{font-family:Arial,"Roboto",sans-serif;font-style:normal;font-weight:700;font-size:1.2em;line-height:0;margin:0 .08em 0 .1em}'+'.fx{font-family:Georgia,"Noto Serif","Times New Roman",serif;font-size:19px;line-height:1.35;white-space:nowrap}'+
  '.fx sup,.fx sub{font-size:.68em;line-height:0}'+
  '.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 2px}'+
  '.fr>span{font-size:.92em;line-height:1.2;padding:0 2px}.fr>span:first-child{border-bottom:1.5px solid currentColor}'+
@@ -814,7 +819,7 @@ function fx(s){let i=0;const esc=c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]||c);
     else{o+=esc(c);i++}}
    return o};
   return seq()}
-const FLAT=[];FS.forEach(([t,pg,list],si)=>list.forEach(([n,f])=>FLAT.push({si,t,pg,n,f,h:fx(f)})));
+const FLAT=[];FS.forEach(([t,pg,list],si)=>list.forEach(([n,f])=>FLAT.push({si,t,pg,n,f,h:PR(fx(f))})));
 function renderFs(){
   $('fsl').innerHTML=FS.map(([t,pg],si)=>`<details data-s="${si}"><summary>${t}<span class="pg">s. ${pg}</span></summary>${
     FLAT.map((x,j)=>x.si===si?`<button class="fi" data-j="${j}"><span class="fn">${x.n}</span><span class="fx">${x.h}</span></button>`:'').join('')}</details>`).join('')}
